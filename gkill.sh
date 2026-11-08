@@ -32,12 +32,12 @@
 #   A process that a script started with & ignores INT, so TERM and KILL end it.
 #   stdout gets a table, PID first, and stderr each failure, so an agent reads both short.
 #
-# Version: 1.0.0
+# Version: 2.0.0
 
 # region Constants
 
 # The version of the last release, as the card names it: a test holds the two together.
-: "${GK_VERSION:=1.0.0}"
+: "${GK_VERSION:=2.0.0}"
 readonly GK_VERSION
 
 # The exit codes are public, so each keeps its number.

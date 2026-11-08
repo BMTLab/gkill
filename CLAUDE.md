@@ -51,7 +51,7 @@ make hooks    # install the git hooks, once per clone
   and the arithmetic of bash wraps a long number around, as 2^64 + 1 to PID 1.
 - stdout holds the table alone, PID first, and each message goes to stderr after `gkill:`.
   Agents read both, so each line stays short, and a long `COMMAND` keeps its start and its end.
-- The exit codes 1 to 6 are public, 1 to 5 since 1.0.0 and 6 since the list without `-f`,
+- The exit codes 1 to 6 are public, 1 to 5 since 1.0.0 and 6 since 2.0.0,
   and 70 is the code of a bug, and of a failure of pgrep itself.
   A new code takes a number of its own, and stands in the card, `--help`, the README
   and the test that pins the numbers.

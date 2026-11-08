@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning][semver].
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-11-08
+
 ### Changed
 
 - Without `-f`, gkill lists the processes that match, ends none,
@@ -94,5 +96,6 @@ and this project adheres to [Semantic Versioning][semver].
 
 [keepachangelog]: https://keepachangelog.com/en/1.1.0/
 [semver]: https://semver.org/spec/v2.0.0.html
-[Unreleased]: https://github.com/BMTLab/gkill/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/BMTLab/gkill/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/BMTLab/gkill/compare/v1.0.0...v2.0.0
 [1.0.0]: https://github.com/BMTLab/gkill/releases/tag/v1.0.0
