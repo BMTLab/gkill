@@ -107,6 +107,32 @@ function teardown() {
   assert_process_running "${second_pid}"
 }
 
+@test "a PID with a leading zero names the process of the decimal PID" {
+  # Arrange: in arithmetic, a leading zero would read the PID as octal.
+  local pid=''
+  start_target pid zeroed
+
+  # Act
+  run --separate-stderr "${PROGRAM}" -n "0${pid}"
+
+  # Assert
+  assert_success
+  assert_lists_pid "${pid}"
+}
+
+@test "-t with a leading zero takes its seconds as decimal" {
+  # Arrange: 08 is no number in octal, which arithmetic reads after a leading zero.
+  local pid=''
+  start_target pid zeroed
+
+  # Act
+  run "${PROGRAM}" -f -t 08 "${pid}"
+
+  # Assert
+  assert_success
+  assert_process_ended "${pid}"
+}
+
 @test "a pattern ends every process whose command line matches it" {
   # Arrange
   local first_pid=''

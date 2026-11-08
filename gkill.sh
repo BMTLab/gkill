@@ -440,9 +440,12 @@ function __gk_resolve_pids() {
   # The 'kill' command later will handle the "Permission denied" error.
   # This is standard behavior.
   if [[ "${search_query_string}" =~ ^[0-9]+$ ]]; then
+    # A leading zero makes a number octal in arithmetic, so 10# reads 010 as PID 10, not 8.
+    local -r query_pid="$((10#${search_query_string}))"
+
     # Verify it actually exists
-    if __gk_is_process_listed "${search_query_string}"; then
-      _resolved_pids_ref+=("${search_query_string}")
+    if __gk_is_process_listed "${query_pid}"; then
+      _resolved_pids_ref+=("${query_pid}")
 
       return 0
     fi
@@ -823,7 +826,8 @@ function __gk_parse_arguments() {
         if [[ ! "${current_option_argument}" =~ ^[0-9]+$ ]]; then
           __gk_fail "${GK_ERR_USAGE}" 'Timeout must be an integer.' || return
         fi
-        _parsed_options_ref['timeout']="${current_option_argument}"
+        # 10# reads a leading zero as decimal: 08 is 8 seconds, not a failure of octal.
+        _parsed_options_ref['timeout']="$((10#${current_option_argument}))"
         ;;
       n)
         _parsed_options_ref['dry_run']=1

@@ -65,14 +65,14 @@ filter = "sets how long gkill waits after each signal"
 name = "a PID that runs is not taken"
 file = "gkill.sh"
 old = '''
-    if __gk_is_process_listed "${search_query_string}"; then
-      _resolved_pids_ref+=("${search_query_string}")
+    if __gk_is_process_listed "${query_pid}"; then
+      _resolved_pids_ref+=("${query_pid}")
 
       return 0
     fi
 '''
 new = '''
-    if __gk_is_process_listed "${search_query_string}"; then
+    if __gk_is_process_listed "${query_pid}"; then
       return 1
     fi
 '''
@@ -453,10 +453,34 @@ tests = "tests/gkill.bats"
 filter = "a failure that no code plans"
 
 [[fault]]
+name = "a PID with a leading zero reads as octal"
+file = "gkill.sh"
+old = '''
+    local -r query_pid="$((10#${search_query_string}))"
+'''
+new = '''
+    local -r query_pid="$((search_query_string))"
+'''
+tests = "tests/gkill.bats"
+filter = "a PID with a leading zero"
+
+[[fault]]
+name = "-t with a leading zero reads as octal"
+file = "gkill.sh"
+old = '''
+        _parsed_options_ref['timeout']="$((10#${current_option_argument}))"
+'''
+new = '''
+        _parsed_options_ref['timeout']="${current_option_argument}"
+'''
+tests = "tests/gkill.bats"
+filter = "t with a leading zero takes its seconds as decimal"
+
+[[fault]]
 name = "the value of -t is lost"
 file = "gkill.sh"
 old = '''
-        _parsed_options_ref['timeout']="${current_option_argument}"
+        _parsed_options_ref['timeout']="$((10#${current_option_argument}))"
 '''
 new = '''
         :
