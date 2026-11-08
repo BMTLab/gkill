@@ -11,6 +11,7 @@ End processes by PID or by a pattern of their command line: TERM first, then INT
 - Never ends itself, the shell that runs it, or the parents of that shell.
   So a pattern that the shell holds, as in `bash -c 'gkill -f server.py'`,
   ends no part of that shell, where `pkill -f server.py` ends the shell too.
+  A PID of one of them ends with `2`.
 - Lists the processes and ends none without `-f`, and with `-n`.
 - Prints a short table for agents and scripts: PID first, one row for each process,
   and with `-f` the signal that ended each one.
@@ -96,16 +97,16 @@ Quote each pattern, and run gkill without `-f` first when a pattern is broad.
 
 ## Exit codes
 
-| Code | Name                        | Meaning                                                                       |
-| ---- | --------------------------- | ----------------------------------------------------------------------------- |
-| `0`  | -                           | Success: the processes ended, or `-n` listed them.                            |
-| `1`  | `GK_ERR_GENERAL`            | No longer returned; a bug ends with `70`.                                     |
-| `2`  | `GK_ERR_USAGE`              | A wrong option, timeout or pattern, or a missing or empty PID or pattern.     |
-| `3`  | `GK_ERR_NO_PROCESS`         | No process matches, or none runs with the PID.                                |
-| `4`  | `GK_ERR_PARTIAL_FAILURE`    | A process is still alive after KILL.                                          |
-| `5`  | `GK_ERR_MISSING_DEPENDENCY` | `pgrep` is missing.                                                           |
-| `6`  | `GK_ERR_FORCE_REQUIRED`     | Processes match, and none ended without `-f`.                                 |
-| `70` | `GK_ERR_INTERNAL`           | A bug in gkill, whose message names the line, or a failure of `pgrep` itself. |
+| Code | Name                        | Meaning                                                                                                            |
+| ---- | --------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `0`  | -                           | Success: the processes ended, or `-n` listed them.                                                                 |
+| `1`  | `GK_ERR_GENERAL`            | No longer returned; a bug ends with `70`.                                                                          |
+| `2`  | `GK_ERR_USAGE`              | A wrong option, timeout or pattern, a missing or empty PID or pattern, or the PID of gkill, its shell or a parent. |
+| `3`  | `GK_ERR_NO_PROCESS`         | No process matches, or none runs with the PID.                                                                     |
+| `4`  | `GK_ERR_PARTIAL_FAILURE`    | A process is still alive after KILL.                                                                               |
+| `5`  | `GK_ERR_MISSING_DEPENDENCY` | `pgrep` is missing.                                                                                                |
+| `6`  | `GK_ERR_FORCE_REQUIRED`     | Processes match, and none ended without `-f`.                                                                      |
+| `70` | `GK_ERR_INTERNAL`           | A bug in gkill, whose message names the line, or a failure of `pgrep` itself.                                      |
 
 A shell that sources gkill gets the same codes from the function.
 
@@ -124,6 +125,7 @@ A shell that sources gkill gets the same codes from the function.
 - gkill walks up from its own PID to PID 1, and leaves each process of that chain out:
   itself, the shell that runs it, and that shell's parents, such as `sudo` or a terminal.
   The subshell that runs `pgrep` names itself too, since its command line is that of gkill.
+  A PID of that chain ends with `GK_ERR_USAGE`, under `-n` too.
 - After TERM and after INT, it checks every half second, up to `-t` seconds,
   whether the process is gone. After KILL, it checks once more after half a second.
 - A process that a script started with `&` ignores INT, so TERM or KILL ends it.

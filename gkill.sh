@@ -25,7 +25,7 @@
 #   A number names a PID alone, which must run; one of more than 7 digits names none.
 #   Any other value is an extended regular expression, which pgrep -f matches
 #   against whole command lines: of the processes of the user, or of every user under root.
-#   gkill leaves out itself and each of its parents up to PID 1,
+#   gkill leaves out itself and each of its parents up to PID 1, and refuses their PIDs,
 #   so a pattern that the shell which runs it holds ends no part of that shell.
 #   After a signal, it checks every half second, up to -t seconds,
 #   whether the process is gone, before it sends the next one.
@@ -94,7 +94,8 @@ PID or PATTERN:
   against whole command lines, so quote it, as 'vite --port 5173':
   a word after it is an error. Digits as a pattern take brackets, as '[8]080'.
   'ge*' means g and any number of e; 'ge.*' means ge and anything after it.
-  gkill never ends itself, the shell that runs it, or the parents of that shell.
+  gkill never ends itself, the shell that runs it, or the parents of that shell,
+  and a PID of one of them ends with 2.
   Without root, it sees only your own processes.
 
 Output:
@@ -112,8 +113,8 @@ Settings:
 Exit codes:
   0   success: the processes ended, or -n listed them
   1   GK_ERR_GENERAL: no longer returned; a bug ends with 70
-  2   GK_ERR_USAGE: a wrong option, timeout or pattern, or a missing or empty PID
-      or pattern
+  2   GK_ERR_USAGE: a wrong option, timeout or pattern, a missing or empty PID
+      or pattern, or the PID of gkill, the shell that runs it or a parent
   3   GK_ERR_NO_PROCESS: no process matches, or none runs with the PID
   4   GK_ERR_PARTIAL_FAILURE: a process is still alive after KILL
   5   GK_ERR_MISSING_DEPENDENCY: pgrep is missing
@@ -452,8 +453,9 @@ function __gk_should_skip_pid() {
 # Find the processes that a PID or a pattern names, gkill and its parents left out.
 #
 # A number names a PID alone, which ps must list, also one of another user,
-# whose signals then fail with no permission. Any other value is an extended
-# regular expression, which pgrep -f matches against whole command lines.
+# whose signals then fail with no permission, but never gkill or one of its parents.
+# Any other value is an extended regular expression,
+# which pgrep -f matches against whole command lines.
 #
 # Arguments:
 #   1: The PID or the pattern.
@@ -464,8 +466,8 @@ function __gk_should_skip_pid() {
 #
 # Returns:
 #   0, GK_ERR_NO_PROCESS where no process runs with the PID that a number names,
-#   GK_ERR_USAGE where pgrep cannot read the pattern,
-#   or GK_ERR_INTERNAL where pgrep fails otherwise.
+#   GK_ERR_USAGE where that PID is gkill or one of its parents, or where pgrep cannot read
+#   the pattern, or GK_ERR_INTERNAL where pgrep fails otherwise.
 #######################################
 function __gk_resolve_pids() {
   local -r search_query_string="$1"
@@ -501,6 +503,14 @@ function __gk_resolve_pids() {
       digit_pattern="[${search_query_string:0:1}]${search_query_string:1}"
       __gk_fail "${GK_ERR_NO_PROCESS}" "no process runs with PID ${search_query_string}" \
         "to match these digits in command lines, give the pattern '${digit_pattern}'" || return
+    fi
+
+    # gkill never ends itself, the shell that runs it, or a parent of that shell,
+    # also where a PID names one of them: under -n too, as a pattern leaves them out.
+    if __gk_should_skip_pid "${query_pid}" "${ancestor_pids_array[@]}"; then
+      __gk_fail "${GK_ERR_USAGE}" \
+        "PID ${query_pid} is gkill, the shell that runs it, or a parent of that shell" \
+        'gkill never ends them: end that process from another shell' || return
     fi
 
     _resolved_pids_ref+=("${query_pid}")

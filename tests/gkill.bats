@@ -270,6 +270,35 @@ bats_test_function --description '-n with -f lists the targets, ends none and su
   assert_output_contains 'level 3 survived'$'\n''level 4 survived'
 }
 
+#######################################
+# Check that a PID of the chain of gkill fails with GK_ERR_USAGE and lists nothing.
+#
+# Arguments:
+#   1: A snippet for bash -c that runs gkill, as $1, on a PID of its chain.
+#######################################
+function a_pid_of_the_chain_of_gkill_fails_with_usage() {
+  # Arrange: the snippet names the PID in the shell that runs gkill.
+  local -r snippet="$1"
+
+  # Act
+  run --separate-stderr bash -c "${snippet}" bash "${PROGRAM}"
+
+  # Assert
+  assert_failure "${GK_ERR_USAGE}"
+  assert_output_line_count 0
+  assert_stderr_contains 'is gkill, the shell that runs it, or a parent of that shell'
+}
+
+# A command after gkill makes the shell fork it, so $$ names a parent of gkill, not gkill.
+# shellcheck disable=SC2016 # The snippet expands in the bash that runs gkill.
+bats_test_function \
+  --description 'a PID of the chain of gkill fails with GK_ERR_USAGE: the shell that runs it' \
+  -- a_pid_of_the_chain_of_gkill_fails_with_usage '"$1" -n "$$"; exit "$?"'
+# shellcheck disable=SC2016 # The snippet expands in the bash that runs gkill.
+bats_test_function \
+  --description 'a PID of the chain of gkill fails with GK_ERR_USAGE: PID 1, a parent of all' \
+  -- a_pid_of_the_chain_of_gkill_fails_with_usage '"$1" -n 1'
+
 # endregion Self-protection
 
 # region Usage

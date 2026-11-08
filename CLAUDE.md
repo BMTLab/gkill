@@ -41,6 +41,7 @@ make hooks    # install the git hooks, once per clone
 - gkill leaves out its own chain: itself, as `BASHPID` names it, also in a subshell
   of a sourced gkill; each parent up to PID 1; and the subshell that runs `pgrep`,
   whose command line is that of gkill.
+  A PID of that chain ends with the usage error, under `-n` too.
   The test of `asking-shell` holds this, and a change to the search keeps it green.
 - Without `-f`, and with `-n`, gkill sends no signal.
 - A number names a PID alone, never a pattern, and one of more than 7 digits names none:

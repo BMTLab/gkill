@@ -43,6 +43,9 @@ and this project adheres to [Semantic Versioning][semver].
   It used to become a pattern then, so after process 4821 had ended,
   `gkill -f 4821` could end other processes whose command lines held `4821`.
   Digits as a pattern take brackets, as `'[4]821'`.
+- A PID of gkill, of the shell that runs it, or of a parent of that shell
+  ends with `GK_ERR_USAGE` (2), under `-n` too.
+  It used to end like any other PID, so `gkill -f "$$"` in a script ended the script.
 
 ### Added
 

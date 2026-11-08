@@ -16,7 +16,8 @@ description: >-
 Never `pkill -f`, `killall` or `kill $(pgrep -f ...)`.
 The shell of an agent runs each command as `bash -c '...'`,
 so its own command line holds the pattern, and `pkill -f` ends that shell too.
-gkill leaves out itself, the shell that runs it, and the parents of that shell.
+gkill leaves out itself, the shell that runs it, and the parents of that shell,
+and a PID of one of them ends with 2.
 
 ## Steps
 
@@ -67,14 +68,14 @@ gkill leaves out itself, the shell that runs it, and the parents of that shell.
 
 ## Exit codes
 
-| Code | What it means                                 | What to do next                                                   |
-| ---- | --------------------------------------------- | ----------------------------------------------------------------- |
-| 0    | every process ended, or `-n` listed them      | nothing                                                           |
-| 2    | a wrong option, timeout or pattern            | read the message and `gkill --help`, and quote the pattern        |
-| 3    | no process matches, or none runs with the PID | it ended already, or the pattern is wrong: list a wider one       |
-| 4    | a process is still alive after KILL           | read its reason on stderr: a zombie goes with its parent, or sudo |
-| 6    | processes match, and none ended without `-f`  | read the list, then run the same command with `-f`                |
-| 70   | a bug in gkill, or a failure of pgrep itself  | tell the user, with the messages on stderr                        |
+| Code | What it means                                                 | What to do next                                                   |
+| ---- | ------------------------------------------------------------- | ----------------------------------------------------------------- |
+| 0    | every process ended, or `-n` listed them                      | nothing                                                           |
+| 2    | a wrong option, timeout or pattern, or a PID of its own shell | read the message and `gkill --help`, and quote the pattern        |
+| 3    | no process matches, or none runs with the PID                 | it ended already, or the pattern is wrong: list a wider one       |
+| 4    | a process is still alive after KILL                           | read its reason on stderr: a zombie goes with its parent, or sudo |
+| 6    | processes match, and none ended without `-f`                  | read the list, then run the same command with `-f`                |
+| 70   | a bug in gkill, or a failure of pgrep itself                  | tell the user, with the messages on stderr                        |
 
 ## Options
 

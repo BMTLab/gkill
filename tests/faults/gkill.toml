@@ -699,3 +699,15 @@ new = '''
 '''
 tests = "tests/gkill.bats"
 filter = "a number of more than 7 digits names no process"
+
+[[fault]]
+name = "a PID of the chain of gkill is taken"
+file = "gkill.sh"
+old = '''
+    if __gk_should_skip_pid "${query_pid}" "${ancestor_pids_array[@]}"; then
+'''
+new = '''
+    if false; then
+'''
+tests = "tests/gkill.bats"
+filter = "a PID of the chain of gkill fails with GK_ERR_USAGE"
