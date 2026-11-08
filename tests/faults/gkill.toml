@@ -611,3 +611,15 @@ new = '''
 '''
 tests = "tests/gkill.bats"
 filter = "sets how long gkill waits after each signal"
+
+[[fault]]
+name = "a sourced gkill starts its walk at the shell that sourced it"
+file = "gkill.sh"
+old = '''
+  local current_pid="${BASHPID}"
+'''
+new = '''
+  local current_pid="$$"
+'''
+tests = "tests/gkill.bats"
+filter = "sourced and run in a subshell"

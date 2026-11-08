@@ -351,7 +351,7 @@ function __gk_is_process_listed() {
 # Collect ancestor PIDs for the current process.
 #
 # The resulting array includes:
-#   - The script's own PID ($$).
+#   - The PID of the process that runs gkill (BASHPID).
 #   - All parents up to (and including) PID 1, when available.
 #
 # Arguments:
@@ -362,7 +362,9 @@ function __gk_collect_ancestor_pids() {
 
   _ancestor_pids_ref=()
 
-  local current_pid="$$"
+  # BASHPID names the process that runs gkill, also a subshell of a sourced gkill
+  # in a pipeline, where $$ names the shell that sourced it.
+  local current_pid="${BASHPID}"
   local parent_pid=''
 
   # Walk up the PPID chain until we reach PID 1 or an unknown parent.

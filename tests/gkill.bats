@@ -491,6 +491,18 @@ bats_test_function --description 'the value of -t at the end of a bundle leaves 
   assert_output_contains "the shell goes on after status ${GK_ERR_USAGE}"
 }
 
+@test "sourced and run in a subshell, gkill leaves that subshell out" {
+  # Arrange: a pipeline runs the function in a subshell, whose command line holds the marker.
+
+  # Act: the snippet expands its arguments in its own bash.
+  # shellcheck disable=SC2016
+  run --separate-stderr bash -c 'source "$1"; gkill -n "$2" | cat; exit "${PIPESTATUS[0]}"' \
+    bash "${PROGRAM}" "${TEST_MARKER}"
+
+  # Assert
+  assert_failure "${GK_ERR_NO_PROCESS}"
+}
+
 @test "a shell that sources gkill.sh again gets no error" {
   # Arrange: a new bash, as an rc file that the user sources again.
 
