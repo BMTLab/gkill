@@ -25,6 +25,7 @@ SHELLCHECK ?= shellcheck
 SHFMT ?= shfmt
 RUMDL ?= rumdl
 PLANT_FAULTS ?= plant-faults
+PRE_COMMIT ?= pre-commit
 
 # bats cannot parse the @test lines of its own files, so bash -n reads only SHELL_FILES.
 SHELL_FILES := $(SCRIPT) tests/support/test-helper.bash $(wildcard tests/support/bin/*)
@@ -75,6 +76,9 @@ faults: ## Plant each fault of tests/faults again, and fail where a test misses 
 
 check: lint test ## Run everything a change must pass
 
+hooks: ## Install the git hooks of .pre-commit-config.yaml, for commits and their messages
+	$(PRE_COMMIT) install --install-hooks
+
 # ln -sfn would put the link of the skill inside a directory of that name,
 # so a directory that is no link stops the install before it starts.
 install: ## Link the program into INSTALL_DIR as gkill, and the skill into SKILLS_DIR
@@ -99,4 +103,4 @@ uninstall: ## Remove the links that install made
 	    rm -- '$(SKILL_TARGET)'; \
 	  fi
 
-.PHONY: help lint lint-shell lint-md format format-check test faults check install uninstall
+.PHONY: help lint lint-shell lint-md format format-check test faults check hooks install uninstall

@@ -24,6 +24,8 @@ and the notes of one clone go into `CLAUDE.local.md`, which git ignores.
   A recipe that fails on purpose exits with a code of the block 80 to 89, as 80 for the skill.
 - `.shellcheckrc`, `tests/.shellcheckrc`, `.editorconfig` and `.rumdl.toml`:
   the rules of ShellCheck, shfmt and rumdl.
+- `.pre-commit-config.yaml`, `committed.toml`: the git hooks of `make hooks`,
+  which check only what a commit adds and its message.
 
 ## Commands
 
@@ -31,6 +33,7 @@ and the notes of one clone go into `CLAUDE.local.md`, which git ignores.
 make check    # bash -n, ShellCheck, rumdl, shfmt and the tests: green before and after a change
 make faults   # plant each fault of tests/faults/ again; slow, so check leaves it out
 make install  # link gkill.sh into ~/.local/bin as gkill, and the skill into ~/.claude/skills
+make hooks    # install the git hooks, once per clone
 ```
 
 ## Invariants
@@ -68,6 +71,14 @@ make install  # link gkill.sh into ~/.local/bin as gkill, and the skill into ~/.
   A subshell that runs a search of processes names itself, as the one of `pgrep` does.
 - A filter of `tests/faults/gkill.toml` never starts with a dash,
   which bats would read as options of its own.
+
+## Commits
+
+- One branch, `main`, and every commit is signed; nothing is pushed without the word
+  of the maintainer.
+- A message has a subject in the imperative mood, of 72 characters at most,
+  and a body of git trailers, such as `Why:`, `Rejected:` and `Verified:`.
+  The hooks of `make hooks` check the subject, the trailers and the length of each line.
 
 ## When you
 
