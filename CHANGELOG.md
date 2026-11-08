@@ -39,6 +39,10 @@ and this project adheres to [Semantic Versioning][semver].
   with a hint to quote a pattern that holds spaces.
   It used to be dropped without a word,
   so `gkill -f vite --port 5173` ended each process of vite.
+- A number names a PID alone, and ends with `GK_ERR_NO_PROCESS` (3) where no process runs with it.
+  It used to become a pattern then, so after process 4821 had ended,
+  `gkill -f 4821` could end other processes whose command lines held `4821`.
+  Digits as a pattern take brackets, as `'[4]821'`.
 
 ### Added
 
@@ -72,6 +76,9 @@ and this project adheres to [Semantic Versioning][semver].
 - A pattern that pgrep cannot read, as `[`, ended with `GK_ERR_NO_PROCESS` (3),
   as if no process matched.
   Now it ends with `GK_ERR_USAGE` (2), and says that pgrep cannot read it.
+- A number of more than 7 digits wrapped around in the arithmetic of bash:
+  `gkill -n 18446744073709551617` listed PID 1, the init of the system.
+  Now such a number names no process, as no PID of Linux has more than 7 digits.
 - A failure of pgrep itself ended with `GK_ERR_NO_PROCESS` (3) too.
   Now it ends with `GK_ERR_INTERNAL` (70), and names the status of pgrep.
 

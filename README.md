@@ -85,8 +85,9 @@ gkill -n -- '--port 5173'   # -- lets a pattern start with a dash
 sudo "$(command -v gkill)" -f nginx   # see and end the processes of every user
 ```
 
-A number that names no running process is a pattern too, so list a PID before you end it:
-it may have ended, and its digits may stand in other command lines.
+A number names a PID alone: where no process runs with it, gkill ends with `3`,
+so the digits of a PID that has ended never match the command lines of other processes.
+To match digits in command lines, give a pattern that is no bare number, as `'[8]080'`.
 sudo does not search `~/.local/bin`, so it gets the path of gkill.
 Quote a pattern that holds spaces: a word after the pattern is an error.
 A pattern is a regular expression, not a glob:
@@ -100,7 +101,7 @@ Quote each pattern, and run gkill without `-f` first when a pattern is broad.
 | `0`  | -                           | Success: the processes ended, or `-n` listed them.                            |
 | `1`  | `GK_ERR_GENERAL`            | No longer returned; a bug ends with `70`.                                     |
 | `2`  | `GK_ERR_USAGE`              | A wrong option, timeout or pattern, or a missing or empty PID or pattern.     |
-| `3`  | `GK_ERR_NO_PROCESS`         | No process matches.                                                           |
+| `3`  | `GK_ERR_NO_PROCESS`         | No process matches, or none runs with the PID.                                |
 | `4`  | `GK_ERR_PARTIAL_FAILURE`    | A process is still alive after KILL.                                          |
 | `5`  | `GK_ERR_MISSING_DEPENDENCY` | `pgrep` is missing.                                                           |
 | `6`  | `GK_ERR_FORCE_REQUIRED`     | Processes match, and none ended without `-f`.                                 |
@@ -116,7 +117,8 @@ A shell that sources gkill gets the same codes from the function.
 
 ## How it works
 
-- A PID that runs names that process alone.
+- A number names a PID alone, which must run, and a number of more than 7 digits names none,
+  since bash would wrap it around, as 2^64 + 1 to PID 1.
   Any other value goes to `pgrep -f`, which reads it as an extended regular expression,
   among the processes of the user, or of every user under root.
 - gkill walks up from its own PID to PID 1, and leaves each process of that chain out:

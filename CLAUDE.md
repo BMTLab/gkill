@@ -43,6 +43,9 @@ make hooks    # install the git hooks, once per clone
   whose command line is that of gkill.
   The test of `asking-shell` holds this, and a change to the search keeps it green.
 - Without `-f`, and with `-n`, gkill sends no signal.
+- A number names a PID alone, never a pattern, and one of more than 7 digits names none:
+  the digits of a PID that has ended can stand in other command lines,
+  and the arithmetic of bash wraps a long number around, as 2^64 + 1 to PID 1.
 - stdout holds the table alone, PID first, and each message goes to stderr after `gkill:`.
   Agents read both, so each line stays short, and a long `COMMAND` keeps its start and its end.
 - The exit codes 1 to 6 are public, 1 to 5 since 1.0.0 and 6 since the list without `-f`,

@@ -122,6 +122,36 @@ function teardown() {
   assert_lists_pid "${pid}"
 }
 
+@test "a number that names no running process fails with GK_ERR_NO_PROCESS and matches no command line" {
+  # Arrange: a target whose command line holds the PID of a process that has ended.
+  local ended_pid=''
+  local pid=''
+
+  true &
+  ended_pid="$!"
+  wait "${ended_pid}"
+
+  start_target pid "${ended_pid}"
+
+  # Act
+  run --separate-stderr "${PROGRAM}" -n "${ended_pid}"
+
+  # Assert
+  assert_failure "${GK_ERR_NO_PROCESS}"
+  assert_stderr_contains "gkill: no process runs with PID ${ended_pid}"
+}
+
+@test "a number of more than 7 digits names no process, where arithmetic would wrap it to PID 1" {
+  # Arrange: 2^64 + 1 wraps around to 1, the PID of init, in the arithmetic of bash.
+
+  # Act
+  run --separate-stderr "${PROGRAM}" -n 18446744073709551617
+
+  # Assert
+  assert_failure "${GK_ERR_NO_PROCESS}"
+  assert_stderr_contains 'gkill: no process runs with PID 18446744073709551617'
+}
+
 @test "-t with a leading zero takes its seconds as decimal" {
   # Arrange: 08 is no number in octal, which arithmetic reads after a leading zero.
   local pid=''

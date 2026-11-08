@@ -63,16 +63,14 @@ filter = "sets how long gkill waits after each signal"
 name = "a PID that runs is not taken"
 file = "gkill.sh"
 old = '''
-    if __gk_is_process_listed "${query_pid}"; then
-      _resolved_pids_ref+=("${query_pid}")
+    _resolved_pids_ref+=("${query_pid}")
 
-      return 0
-    fi
+    return 0
+  fi
 '''
 new = '''
-    if __gk_is_process_listed "${query_pid}"; then
-      return 1
-    fi
+    return 0
+  fi
 '''
 tests = "tests/gkill.bats"
 filter = "a PID ends that process and no other"
@@ -449,10 +447,12 @@ filter = "a failure that no code plans"
 name = "a PID with a leading zero reads as octal"
 file = "gkill.sh"
 old = '''
-    query_pid="$((10#${search_query_string}))"
+    if [[ "${search_query_string}" =~ ^0*([0-9]{1,7})$ ]]; then
+      query_pid="$((10#${BASH_REMATCH[1]}))"
 '''
 new = '''
-    query_pid="$((search_query_string))"
+    if [[ "${search_query_string}" =~ ^([0-9]{1,8})$ ]]; then
+      query_pid="$((BASH_REMATCH[1]))"
 '''
 tests = "tests/gkill.bats"
 filter = "a PID with a leading zero"
@@ -675,3 +675,27 @@ new = '''
 '''
 tests = "tests/gkill.bats"
 filter = "prints the name and the version of the card"
+
+[[fault]]
+name = "every number is a pattern"
+file = "gkill.sh"
+old = '''
+  if [[ "${search_query_string}" =~ ^[0-9]+$ ]]; then
+'''
+new = '''
+  if [[ "${search_query_string}" =~ ^[0-9]+$ && -n "" ]]; then
+'''
+tests = "tests/gkill.bats"
+filter = "a number that names no running process"
+
+[[fault]]
+name = "a number of more than 7 digits wraps around to a small PID"
+file = "gkill.sh"
+old = '''
+    if [[ "${search_query_string}" =~ ^0*([0-9]{1,7})$ ]]; then
+'''
+new = '''
+    if [[ "${search_query_string}" =~ ^0*([0-9]{1,20})$ ]]; then
+'''
+tests = "tests/gkill.bats"
+filter = "a number of more than 7 digits names no process"

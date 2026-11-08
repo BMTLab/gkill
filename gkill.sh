@@ -22,9 +22,9 @@
 # See: gkill --help, README.md, tests/gkill.bats, skills/ending-processes/SKILL.md.
 #
 # How it works:
-#   A PID that runs names that process alone. Any other value is an extended
-#   regular expression, which pgrep -f matches against whole command lines:
-#   of the processes of the user, or of every user under root.
+#   A number names a PID alone, which must run; one of more than 7 digits names none.
+#   Any other value is an extended regular expression, which pgrep -f matches
+#   against whole command lines: of the processes of the user, or of every user under root.
 #   gkill leaves out itself and each of its parents up to PID 1,
 #   so a pattern that the shell which runs it holds ends no part of that shell.
 #   After a signal, it checks every half second, up to -t seconds,
@@ -89,9 +89,10 @@ Options:
   --version   Print the name and the version of gkill.
 
 PID or PATTERN:
-  A PID that runs names that process. Anything else is an extended regular
-  expression, which pgrep -f matches against whole command lines, so quote it,
-  as 'vite --port 5173': a word after it is an error.
+  A number names a PID alone: where no process runs with it, gkill ends with 3.
+  Anything else is an extended regular expression, which pgrep -f matches
+  against whole command lines, so quote it, as 'vite --port 5173':
+  a word after it is an error. Digits as a pattern take brackets, as '[8]080'.
   'ge*' means g and any number of e; 'ge.*' means ge and anything after it.
   gkill never ends itself, the shell that runs it, or the parents of that shell.
   Without root, it sees only your own processes.
@@ -113,7 +114,7 @@ Exit codes:
   1   GK_ERR_GENERAL: no longer returned; a bug ends with 70
   2   GK_ERR_USAGE: a wrong option, timeout or pattern, or a missing or empty PID
       or pattern
-  3   GK_ERR_NO_PROCESS: no process matches
+  3   GK_ERR_NO_PROCESS: no process matches, or none runs with the PID
   4   GK_ERR_PARTIAL_FAILURE: a process is still alive after KILL
   5   GK_ERR_MISSING_DEPENDENCY: pgrep is missing
   6   GK_ERR_FORCE_REQUIRED: processes match, and none ended without -f
@@ -450,7 +451,7 @@ function __gk_should_skip_pid() {
 #######################################
 # Find the processes that a PID or a pattern names, gkill and its parents left out.
 #
-# A PID that ps lists names that process alone, also one of another user,
+# A number names a PID alone, which ps must list, also one of another user,
 # whose signals then fail with no permission. Any other value is an extended
 # regular expression, which pgrep -f matches against whole command lines.
 #
@@ -459,10 +460,11 @@ function __gk_should_skip_pid() {
 #   2: The name of an array of the caller, which gets the PIDs.
 #
 # Outputs:
-#   The PIDs, in the order of pgrep, to the array that $2 names; none where none matches.
+#   The PIDs, in the order of pgrep, to the array that $2 names; none where no pattern matches.
 #
 # Returns:
-#   0, GK_ERR_USAGE where pgrep cannot read the pattern,
+#   0, GK_ERR_NO_PROCESS where no process runs with the PID that a number names,
+#   GK_ERR_USAGE where pgrep cannot read the pattern,
 #   or GK_ERR_INTERNAL where pgrep fails otherwise.
 #######################################
 function __gk_resolve_pids() {
@@ -471,6 +473,7 @@ function __gk_resolve_pids() {
   local -a ancestor_pids_array=()
   local -a pgrep_flags=()
   local query_pid=''
+  local digit_pattern=''
   local raw_pgrep_output=''
   local -i pgrep_status=0
   local current_pid_item=''
@@ -484,15 +487,25 @@ function __gk_resolve_pids() {
 
   __gk_collect_ancestor_pids ancestor_pids_array
 
+  # A number names a PID alone, never a pattern: the digits of a PID that has ended
+  # can stand in the command lines of other processes, which -f would end.
   if [[ "${search_query_string}" =~ ^[0-9]+$ ]]; then
-    # A leading zero makes a number octal in arithmetic, so 10# reads 010 as PID 10, not 8.
-    query_pid="$((10#${search_query_string}))"
-
-    if __gk_is_process_listed "${query_pid}"; then
-      _resolved_pids_ref+=("${query_pid}")
-
-      return 0
+    # Linux keeps each PID at 4194304 or below, so a number of more than 7 digits names none,
+    # where arithmetic would wrap it around, as 18446744073709551617 to PID 1.
+    # The leading zeros stay out of the group, and 10# reads the rest as decimal: 010 is PID 10.
+    if [[ "${search_query_string}" =~ ^0*([0-9]{1,7})$ ]]; then
+      query_pid="$((10#${BASH_REMATCH[1]}))"
     fi
+
+    if [[ -z "${query_pid}" ]] || ! __gk_is_process_listed "${query_pid}"; then
+      digit_pattern="[${search_query_string:0:1}]${search_query_string:1}"
+      __gk_fail "${GK_ERR_NO_PROCESS}" "no process runs with PID ${search_query_string}" \
+        "to match these digits in command lines, give the pattern '${digit_pattern}'" || return
+    fi
+
+    _resolved_pids_ref+=("${query_pid}")
+
+    return 0
   fi
 
   __gk_build_pgrep_flags pgrep_flags

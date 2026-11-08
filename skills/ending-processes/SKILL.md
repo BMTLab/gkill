@@ -52,9 +52,8 @@ gkill leaves out itself, the shell that runs it, and the parents of that shell.
 - A pattern is an extended regular expression,
   which `pgrep -f` matches against whole command lines. Quote it.
   `'ge*'` matches `g` and any number of `e`; write `'ge.*'` for `ge` and anything after it.
-- A number that is the PID of a running process names that process alone;
-  any other number is a pattern, which may match other command lines that hold its digits,
-  so list a PID before `-f`, as you list a pattern.
+- A number names a PID alone: where no process runs with it, gkill ends with 3 and ends nothing.
+  To match digits in command lines, give a pattern that is no bare number, as `'[8]080'`.
 - Quote a pattern that holds spaces: gkill refuses a word after the pattern.
 - A pattern that starts with a dash goes after `--`: `gkill -f -- '--port 5173'`.
 - To free a port, find its process first, then end it by its PID:
@@ -68,14 +67,14 @@ gkill leaves out itself, the shell that runs it, and the parents of that shell.
 
 ## Exit codes
 
-| Code | What it means                                | What to do next                                                   |
-| ---- | -------------------------------------------- | ----------------------------------------------------------------- |
-| 0    | every process ended, or `-n` listed them     | nothing                                                           |
-| 2    | a wrong option, timeout or pattern           | read the message and `gkill --help`, and quote the pattern        |
-| 3    | no process matches                           | it ended already, or the pattern is wrong: list a wider one       |
-| 4    | a process is still alive after KILL          | read its reason on stderr: a zombie goes with its parent, or sudo |
-| 6    | processes match, and none ended without `-f` | read the list, then run the same command with `-f`                |
-| 70   | a bug in gkill, or a failure of pgrep itself | tell the user, with the messages on stderr                        |
+| Code | What it means                                 | What to do next                                                   |
+| ---- | --------------------------------------------- | ----------------------------------------------------------------- |
+| 0    | every process ended, or `-n` listed them      | nothing                                                           |
+| 2    | a wrong option, timeout or pattern            | read the message and `gkill --help`, and quote the pattern        |
+| 3    | no process matches, or none runs with the PID | it ended already, or the pattern is wrong: list a wider one       |
+| 4    | a process is still alive after KILL           | read its reason on stderr: a zombie goes with its parent, or sudo |
+| 6    | processes match, and none ended without `-f`  | read the list, then run the same command with `-f`                |
+| 70   | a bug in gkill, or a failure of pgrep itself  | tell the user, with the messages on stderr                        |
 
 ## Options
 
