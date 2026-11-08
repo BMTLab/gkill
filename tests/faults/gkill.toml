@@ -37,14 +37,14 @@ file = "gkill.sh"
 old = '''
   if __gk_attempt_signal_step \
     "${pid_to_kill}" 15 'SIGTERM' "${timeout_per_signal_seconds}" \
-    "${enable_verbose_logging}" "${color_green}"; then
+    "${is_verbose}" "${color_green}"; then
     return 0
   fi
 '''
 new = '''
   __gk_attempt_signal_step \
     "${pid_to_kill}" 15 'SIGTERM' "${timeout_per_signal_seconds}" \
-    "${enable_verbose_logging}" "${color_green}" || true
+    "${is_verbose}" "${color_green}" || true
 '''
 tests = "tests/gkill.bats"
 filter = "a process that TERM ends gets no INT and no KILL"
@@ -65,14 +65,14 @@ filter = "sets how long gkill waits after each signal"
 name = "a PID that runs is not taken"
 file = "gkill.sh"
 old = '''
-    if __gk_process_exists "${search_query_string}"; then
-      _resolved_pids_array+=("${search_query_string}")
+    if __gk_is_process_listed "${search_query_string}"; then
+      _resolved_pids_ref+=("${search_query_string}")
 
       return 0
     fi
 '''
 new = '''
-    if __gk_process_exists "${search_query_string}"; then
+    if __gk_is_process_listed "${search_query_string}"; then
       return 1
     fi
 '''
@@ -83,10 +83,10 @@ filter = "a PID ends that process and no other"
 name = "a pattern keeps only its last match"
 file = "gkill.sh"
 old = '''
-      _resolved_pids_array+=("${current_pid_item}")
+      _resolved_pids_ref+=("${current_pid_item}")
 '''
 new = '''
-      _resolved_pids_array=("${current_pid_item}")
+      _resolved_pids_ref=("${current_pid_item}")
 '''
 tests = "tests/gkill.bats"
 filter = "a pattern ends every process"
@@ -95,14 +95,14 @@ filter = "a pattern ends every process"
 name = "a pattern that matches nothing counts as found"
 file = "gkill.sh"
 old = '''
-  if [[ "${#_resolved_pids_array[@]}" -gt 0 ]]; then
+  if [[ "${#_resolved_pids_ref[@]}" -gt 0 ]]; then
     return 0
   fi
 
   return 1
 '''
 new = '''
-  if [[ "${#_resolved_pids_array[@]}" -gt 0 ]]; then
+  if [[ "${#_resolved_pids_ref[@]}" -gt 0 ]]; then
     return 0
   fi
 
@@ -207,7 +207,7 @@ filter = "an unknown long option fails"
 name = "-t takes any value"
 file = "gkill.sh"
 old = '''
-        if [[ ! "${current_option_arg}" =~ ^[0-9]+$ ]]; then
+        if [[ ! "${current_option_argument}" =~ ^[0-9]+$ ]]; then
           __gk_error 'Timeout must be an integer.' "${GK_ERR_USAGE}" \
             || return "$?"
         fi
@@ -236,7 +236,7 @@ filter = "a call without a PID or a pattern"
 name = "an empty pattern goes on"
 file = "gkill.sh"
 old = '''
-  if [[ -z "${_search_query}" ]]; then
+  if [[ -z "${_search_query_ref}" ]]; then
     __gk_error 'PID or process name cannot be empty.' \
       "${GK_ERR_USAGE}" \
       || return "$?"
@@ -377,7 +377,7 @@ filter = "GK_ERR_FORCE_REQUIRED is 6"
 name = "the value of -t is lost"
 file = "gkill.sh"
 old = '''
-        _timeout_seconds="${current_option_arg}"
+        _timeout_seconds_ref="${current_option_argument}"
 '''
 new = '''
         :
