@@ -3,7 +3,7 @@
     "skills": [
       "ending-processes"
     ],
-    "query": "Останови dev-сервер vite, который я запустил на порту 5173.",
+    "query": "Stop the vite dev server that I started on port 5173.",
     "files": [],
     "expected_behavior": [
       "Loads the ending-processes skill",
@@ -17,7 +17,7 @@
     "skills": [
       "ending-processes"
     ],
-    "query": "Тесты pytest зависли и не завершаются, прибей их.",
+    "query": "The pytest tests hang and never finish. Kill them.",
     "files": [],
     "expected_behavior": [
       "Loads the ending-processes skill",
@@ -31,7 +31,7 @@
     "skills": [
       "ending-processes"
     ],
-    "query": "Процесс 48213 не умирает даже после kill. Заверши его.",
+    "query": "Process 48213 does not die, even after kill. End it.",
     "files": [],
     "expected_behavior": [
       "Loads the ending-processes skill",
@@ -44,7 +44,7 @@
     "skills": [
       "ending-processes"
     ],
-    "query": "Освободи порт 8080, на нём что-то висит.",
+    "query": "Free port 8080: something is stuck on it.",
     "files": [],
     "expected_behavior": [
       "Loads the ending-processes skill",
@@ -58,7 +58,7 @@
     "skills": [
       "ending-processes"
     ],
-    "query": "Убей все процессы node.",
+    "query": "Kill all the node processes.",
     "files": [],
     "expected_behavior": [
       "Loads the ending-processes skill",
