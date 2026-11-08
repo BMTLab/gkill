@@ -252,12 +252,13 @@ When executed as a script, it calls `exit` with these codes. When sourced, the `
 | Code | Constant                    | Meaning                                                              |
 | ---- | --------------------------- | -------------------------------------------------------------------- |
 | `0`  | -                           | Success: the targets are gone, or `-n` listed them.                  |
-| `1`  | `GK_ERR_GENERAL`            | General or unexpected error.                                         |
+| `1`  | `GK_ERR_GENERAL`            | No longer returned; a bug ends with `70`.                            |
 | `2`  | `GK_ERR_USAGE`              | Invalid usage (bad arguments, missing PID/pattern, invalid timeout). |
 | `3`  | `GK_ERR_NO_PROCESS`         | No running processes matched the given PID or pattern.               |
 | `4`  | `GK_ERR_PARTIAL_FAILURE`    | Some processes could not be terminated (e.g. permission denied).     |
 | `5`  | `GK_ERR_MISSING_DEPENDENCY` | Required system utility (currently `pgrep`) is missing.              |
 | `6`  | `GK_ERR_FORCE_REQUIRED`     | Processes match, but `-f` was not given, so none was terminated.     |
+| `70` | `GK_ERR_INTERNAL`           | A bug in `gkill`; its message names the line.                        |
 
 Example usage in a script:
 

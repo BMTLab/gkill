@@ -23,7 +23,7 @@ filter = "gets TERM, then INT, then KILL"
 name = "no KILL after INT"
 file = "gkill.sh"
 old = '''
-  builtin kill -9 "${pid_to_kill}" 2>/dev/null
+  builtin kill -9 "${pid_to_kill}" 2>/dev/null || true
 '''
 new = '''
   : "${pid_to_kill}"
@@ -177,9 +177,7 @@ name = "an unknown short option is skipped"
 file = "gkill.sh"
 old = '''
       \?)
-        __gk_error "Invalid option: -${OPTARG}" \
-          "${GK_ERR_USAGE}" \
-          || return "$?"
+        __gk_fail "${GK_ERR_USAGE}" "Invalid option: -${OPTARG}" || return
         ;;
 '''
 new = '''
@@ -194,8 +192,7 @@ name = "any long option asks for help"
 file = "gkill.sh"
 old = '''
         if [[ "${OPTARG}" != 'help' ]]; then
-          __gk_error "Invalid option: --${OPTARG}" "${GK_ERR_USAGE}" \
-            || return "$?"
+          __gk_fail "${GK_ERR_USAGE}" "Invalid option: --${OPTARG}" || return
         fi
 '''
 new = '''
@@ -208,8 +205,7 @@ name = "-t takes any value"
 file = "gkill.sh"
 old = '''
         if [[ ! "${current_option_argument}" =~ ^[0-9]+$ ]]; then
-          __gk_error 'Timeout must be an integer.' "${GK_ERR_USAGE}" \
-            || return "$?"
+          __gk_fail "${GK_ERR_USAGE}" 'Timeout must be an integer.' || return
         fi
 '''
 new = '''
@@ -222,9 +218,7 @@ name = "a call without a PID or a pattern goes on"
 file = "gkill.sh"
 old = '''
   if [[ "$#" -eq 0 ]]; then
-    __gk_error 'No PID or process name specified.' \
-      "${GK_ERR_USAGE}" \
-      || return "$?"
+    __gk_fail "${GK_ERR_USAGE}" 'No PID or process name specified.' || return
   fi
 '''
 new = '''
@@ -237,9 +231,7 @@ name = "an empty pattern goes on"
 file = "gkill.sh"
 old = '''
   if [[ -z "${_search_query_ref}" ]]; then
-    __gk_error 'PID or process name cannot be empty.' \
-      "${GK_ERR_USAGE}" \
-      || return "$?"
+    __gk_fail "${GK_ERR_USAGE}" 'PID or process name cannot be empty.' || return
   fi
 '''
 new = '''
@@ -263,12 +255,14 @@ filter = "in a pipe, the output holds no escape"
 name = "sourced, gkill exits the shell on a failure"
 file = "gkill.sh"
 old = '''
-  if [[ "${GK_SCRIPT_SOURCED}" == true ]]; then
-    return "${code}"
+  printf 'gkill: %s\n' "$@" >&2
+
+  return "${code}"
 '''
 new = '''
-  if [[ "${GK_SCRIPT_SOURCED}" == never ]]; then
-    return "${code}"
+  printf 'gkill: %s\n' "$@" >&2
+
+  exit "${code}"
 '''
 tests = "tests/gkill.bats"
 filter = "sourced, gkill returns its status"
@@ -389,10 +383,10 @@ filter = "sourced, gkill runs the real ps, pgrep and kill"
 name = "sourced, gkill runs a function pgrep of the shell"
 file = "gkill.sh"
 old = '''
-  if raw_pgrep_output="$(command pgrep "${pgrep_flags[@]}" "${search_query_string}")"; then
+  if raw_pgrep_output="$(printf '%s\n' "${BASHPID}" && command pgrep "${pgrep_flags[@]}" "${search_query_string}")"; then
 '''
 new = '''
-  if raw_pgrep_output="$(pgrep "${pgrep_flags[@]}" "${search_query_string}")"; then
+  if raw_pgrep_output="$(printf '%s\n' "${BASHPID}" && pgrep "${pgrep_flags[@]}" "${search_query_string}")"; then
 '''
 tests = "tests/gkill.bats"
 filter = "sourced, gkill runs the real ps, pgrep and kill"
@@ -408,6 +402,55 @@ new = '''
 '''
 tests = "tests/gkill.bats"
 filter = "sourced, gkill runs the real ps, pgrep and kill"
+
+[[fault]]
+name = "the subshell that runs pgrep counts as a target"
+file = "gkill.sh"
+old = '''
+    ancestor_pids_array+=("${raw_pgrep_output%%$'\n'*}")
+'''
+new = '''
+'''
+tests = "tests/gkill.bats"
+filter = "a pattern that no process matches|the asking shell and its parents"
+
+[[fault]]
+name = "a second source sets a readonly code again"
+file = "gkill.sh"
+old = '''
+: "${GK_ERR_USAGE:=2}"
+'''
+new = '''
+readonly GK_ERR_USAGE=2
+'''
+tests = "tests/gkill.bats"
+filter = "a shell that sources gkill.sh again"
+
+[[fault]]
+name = "GK_ERR_INTERNAL moves to 60"
+file = "gkill.sh"
+old = '''
+: "${GK_ERR_INTERNAL:=70}"
+'''
+new = '''
+: "${GK_ERR_INTERNAL:=60}"
+'''
+tests = "tests/gkill.bats"
+filter = "GK_ERR_INTERNAL is 70"
+
+[[fault]]
+name = "the trap passes the status of any failure on"
+file = "gkill.sh"
+old = '''
+  exit "${GK_ERR_INTERNAL}"
+}
+'''
+new = '''
+  exit "$1"
+}
+'''
+tests = "tests/gkill.bats"
+filter = "a failure that no code plans"
 
 [[fault]]
 name = "the value of -t is lost"

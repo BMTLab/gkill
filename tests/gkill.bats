@@ -325,6 +325,20 @@ bats_test_function --description '-t with an empty value fails with GK_ERR_USAGE
   assert_output_contains "the shell goes on after status ${GK_ERR_USAGE}"
 }
 
+@test "a shell that sources gkill.sh again gets no error" {
+  # Arrange: a new bash, as an rc file that the user sources again.
+
+  # Act: the snippet expands its arguments in its own bash.
+  # shellcheck disable=SC2016
+  run --separate-stderr bash -c 'source "$1"; source "$1"; printf "the shell goes on\n"' \
+    bash "${PROGRAM}"
+
+  # Assert
+  assert_success
+  assert_output_contains 'the shell goes on'
+  assert_stderr_empty
+}
+
 @test "sourced, gkill runs the real ps, pgrep and kill, past functions of those names" {
   # Arrange: a shell whose functions ps, pgrep and kill do nothing, as a function of the user may,
   # and a process that writes down TERM and INT, which only the real kill sends.
@@ -404,6 +418,20 @@ bats_test_function --description 'GK_ERR_MISSING_DEPENDENCY is 5' \
   -- an_exit_code_keeps_its_public_number GK_ERR_MISSING_DEPENDENCY 5
 bats_test_function --description 'GK_ERR_FORCE_REQUIRED is 6' \
   -- an_exit_code_keeps_its_public_number GK_ERR_FORCE_REQUIRED 6
+bats_test_function --description 'GK_ERR_INTERNAL is 70' \
+  -- an_exit_code_keeps_its_public_number GK_ERR_INTERNAL 70
+
+@test "a failure that no code plans ends with GK_ERR_INTERNAL and names its line" {
+  # Arrange: /dev/full fails each write, which gkill does not plan for.
+
+  # Act: the snippet expands its arguments in its own bash.
+  # shellcheck disable=SC2016
+  run --separate-stderr bash -c '"$1" --help >/dev/full' bash "${PROGRAM}"
+
+  # Assert
+  assert_failure "${GK_ERR_INTERNAL}"
+  assert_stderr_contains 'gkill: internal error at line '
+}
 
 # endregion Error model
 

@@ -17,7 +17,8 @@
 #   3 GK_ERR_NO_PROCESS,
 #   4 GK_ERR_PARTIAL_FAILURE,
 #   5 GK_ERR_MISSING_DEPENDENCY,
-#   6 GK_ERR_FORCE_REQUIRED.
+#   6 GK_ERR_FORCE_REQUIRED,
+#   70 GK_ERR_INTERNAL.
 # See: gkill --help, README.md, tests/gkill.bats.
 #
 # How it works:
@@ -33,15 +34,6 @@
 
 # region Constants
 
-# Detect whether script is sourced or executed.
-# bashsupport disable=BP5001
-if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
-  readonly GK_SCRIPT_SOURCED=true
-else
-  readonly GK_SCRIPT_SOURCED=false
-  set -o errexit -o nounset -o pipefail
-fi
-
 # The exit codes are public, so each keeps its number.
 # A shell that sources this file again keeps the values that it has, which are readonly.
 : "${GK_ERR_GENERAL:=1}"
@@ -50,8 +42,10 @@ fi
 : "${GK_ERR_PARTIAL_FAILURE:=4}"
 : "${GK_ERR_MISSING_DEPENDENCY:=5}"
 : "${GK_ERR_FORCE_REQUIRED:=6}"
+# A bug: 70, as bash.md gives it to a tool whose codes are public.
+: "${GK_ERR_INTERNAL:=70}"
 readonly GK_ERR_GENERAL GK_ERR_USAGE GK_ERR_NO_PROCESS GK_ERR_PARTIAL_FAILURE \
-  GK_ERR_MISSING_DEPENDENCY GK_ERR_FORCE_REQUIRED
+  GK_ERR_MISSING_DEPENDENCY GK_ERR_FORCE_REQUIRED GK_ERR_INTERNAL
 
 # endregion Constants
 
@@ -94,14 +88,15 @@ Colors:
   Set NO_COLOR to a non-empty value to turn them off on a terminal too.
 
 Exit codes:
-  0  Success: the targets are gone, or -n listed them.
-  1  GK_ERR_GENERAL: an unexpected error.
-  2  GK_ERR_USAGE: a wrong option, a missing PID or pattern, a wrong timeout.
-  3  GK_ERR_NO_PROCESS: no running process matches.
-  4  GK_ERR_PARTIAL_FAILURE: some processes are still alive.
-  5  GK_ERR_MISSING_DEPENDENCY: pgrep is missing.
-  6  GK_ERR_FORCE_REQUIRED: processes match, but -f was not given,
-     so none was terminated; run gkill again with -f.
+  0   Success: the targets are gone, or -n listed them.
+  1   GK_ERR_GENERAL: no longer returned; a bug ends with 70.
+  2   GK_ERR_USAGE: a wrong option, a missing PID or pattern, a wrong timeout.
+  3   GK_ERR_NO_PROCESS: no running process matches.
+  4   GK_ERR_PARTIAL_FAILURE: some processes are still alive.
+  5   GK_ERR_MISSING_DEPENDENCY: pgrep is missing.
+  6   GK_ERR_FORCE_REQUIRED: processes match, but -f was not given,
+      so none was terminated; run gkill again with -f.
+  70  GK_ERR_INTERNAL: a bug in gkill; its message names the line.
 EOF
 }
 
@@ -110,26 +105,72 @@ EOF
 # region Error model
 
 #######################################
-# Print error message and return/exit with code.
+# Print a message to stderr and return its code.
 #
 # Arguments:
-#   1: Message text.
-#   2: Return code (optional, default: GK_ERR_GENERAL).
+#   1: The exit code.
+#   2...: The lines of the message.
 #
 # Outputs:
-#   Error message to stderr.
+#   Each line of the message, after the name of the tool, to stderr.
+#
+# Returns:
+#   The code in $1.
 #######################################
-function __gk_error() {
-  local -r message="$1"
-  local -ir code="${2:-${GK_ERR_GENERAL}}"
+function __gk_fail() {
+  local -ir code="$1"
+  shift
 
-  printf 'ERROR: %s\n' "${message}" >&2
+  printf 'gkill: %s\n' "$@" >&2
 
-  if [[ "${GK_SCRIPT_SOURCED}" == true ]]; then
-    return "${code}"
-  else
-    exit "${code}"
+  return "${code}"
+}
+
+#######################################
+# End a run that failed where no code planned it: the ERR trap calls it.
+# It passes on unchanged the code that gkill returns, the 141 of a closed pipe,
+# and a code of this tool that a helper has reported.
+#
+# Arguments:
+#   1: The status of the failed command.
+#   2: Its line.
+#   3: The command.
+#
+# Outputs:
+#   The report of a bug, with its line and command, to stderr.
+#
+# Returns:
+#   Never: it exits with the code it passes on, or with GK_ERR_INTERNAL.
+#######################################
+function __gk_internal_error() {
+  # A code of this tool that a helper has reported comes up through the return
+  # of a fail helper, or out of a $(...), whose own trap has dealt with it.
+  local -r return_pattern='^return( |$)'
+  local -r substitution_assignment_pattern='^[[:alpha:]_][[:alnum:]_]*="?[$][(]'
+  local -i is_code_of_tool=0
+
+  # In the guard, FUNCNAME holds only this function and the top level:
+  # the command that failed there is gkill, which returned its code.
+  if ((${#FUNCNAME[@]} == 2 || $1 == 141)); then
+    exit "$1"
   fi
+
+  # The codes are public and no tens, so each one stands here by name.
+  if (($1 == GK_ERR_USAGE || $1 == GK_ERR_NO_PROCESS || $1 == GK_ERR_PARTIAL_FAILURE)) \
+    || (($1 == GK_ERR_MISSING_DEPENDENCY || $1 == GK_ERR_FORCE_REQUIRED || $1 == GK_ERR_INTERNAL)); then
+    is_code_of_tool=1
+  fi
+
+  # A program may return such a number too, so only the command tells it from a bug.
+  if ((is_code_of_tool)) \
+    && [[ "$3" =~ ${return_pattern} || "$3" =~ ${substitution_assignment_pattern} ]]; then
+    exit "$1"
+  fi
+
+  # A command with a heredoc spans many lines, and its first line names it.
+  printf 'gkill: internal error at line %s (status %s): %s\n' "$2" "$1" "${3%%$'\n'*}" >&2
+
+  exit "${GK_ERR_INTERNAL}"
 }
 
 # endregion Error model
@@ -414,8 +455,13 @@ function __gk_resolve_pids() {
 
   local raw_pgrep_output
 
-  if raw_pgrep_output="$(command pgrep "${pgrep_flags[@]}" "${search_query_string}")"; then
+  # pgrep runs in the subshell of $(...), whose command line is that of gkill, the pattern too.
+  # The ERR trap of the guard keeps that subshell beside pgrep, which then matches it,
+  # so the subshell names itself on the first line, and the loop leaves it out with the parents.
+  if raw_pgrep_output="$(printf '%s\n' "${BASHPID}" && command pgrep "${pgrep_flags[@]}" "${search_query_string}")"; then
     local current_pid_item
+
+    ancestor_pids_array+=("${raw_pgrep_output%%$'\n'*}")
 
     # Split by newlines
     while IFS= read -r current_pid_item; do
@@ -686,7 +732,8 @@ function __gk_kill_single_pid() {
   __gk_log "${is_verbose}" \
     '  > Sending SIGKILL...' "${color_red}" true
 
-  builtin kill -9 "${pid_to_kill}" 2>/dev/null
+  # A KILL that fails, as for a PID that is gone or not the user's, shows in the check below.
+  builtin kill -9 "${pid_to_kill}" 2>/dev/null || true
   command sleep 0.5 # Kernel cleanup time
 
   if ! __gk_is_process_listed "${pid_to_kill}"; then
@@ -696,8 +743,8 @@ function __gk_kill_single_pid() {
   fi
 
   # Failure: the error goes to stderr, apart from the log of the steps on stdout,
-  # and without color, as the errors of __gk_error.
-  printf '  ERROR: PID %d is still alive (Zombie, or Permission Denied)\n' \
+  # and without color, as the errors of __gk_fail.
+  printf 'gkill: PID %d is still alive (a zombie, or permission denied)\n' \
     "${pid_to_kill}" >&2
 
   return 1
@@ -783,8 +830,7 @@ function __gk_parse_arguments() {
       t)
         current_option_argument="${OPTARG}"
         if [[ ! "${current_option_argument}" =~ ^[0-9]+$ ]]; then
-          __gk_error 'Timeout must be an integer.' "${GK_ERR_USAGE}" \
-            || return "$?"
+          __gk_fail "${GK_ERR_USAGE}" 'Timeout must be an integer.' || return
         fi
         _timeout_seconds_ref="${current_option_argument}"
         ;;
@@ -804,8 +850,7 @@ function __gk_parse_arguments() {
         ;;
       -)
         if [[ "${OPTARG}" != 'help' ]]; then
-          __gk_error "Invalid option: --${OPTARG}" "${GK_ERR_USAGE}" \
-            || return "$?"
+          __gk_fail "${GK_ERR_USAGE}" "Invalid option: --${OPTARG}" || return
         fi
 
         _is_help_requested_ref=true
@@ -813,14 +858,10 @@ function __gk_parse_arguments() {
         return 0
         ;;
       :)
-        __gk_error "Option -${OPTARG} requires an argument." \
-          "${GK_ERR_USAGE}" \
-          || return "$?"
+        __gk_fail "${GK_ERR_USAGE}" "Option -${OPTARG} requires an argument." || return
         ;;
       \?)
-        __gk_error "Invalid option: -${OPTARG}" \
-          "${GK_ERR_USAGE}" \
-          || return "$?"
+        __gk_fail "${GK_ERR_USAGE}" "Invalid option: -${OPTARG}" || return
         ;;
     esac
   done
@@ -828,18 +869,14 @@ function __gk_parse_arguments() {
   shift $((OPTIND - 1))
 
   if [[ "$#" -eq 0 ]]; then
-    __gk_error 'No PID or process name specified.' \
-      "${GK_ERR_USAGE}" \
-      || return "$?"
+    __gk_fail "${GK_ERR_USAGE}" 'No PID or process name specified.' || return
   fi
 
   _search_query_ref="$1"
 
   # Validate empty query here to avoid downstream issues
   if [[ -z "${_search_query_ref}" ]]; then
-    __gk_error 'PID or process name cannot be empty.' \
-      "${GK_ERR_USAGE}" \
-      || return "$?"
+    __gk_fail "${GK_ERR_USAGE}" 'PID or process name cannot be empty.' || return
   fi
 
   return 0
@@ -871,7 +908,7 @@ function gkill() {
     is_verbose_mode \
     is_help_requested \
     user_search_query \
-    "$@" || return "$?"
+    "$@" || return
 
   # 2. Handle Help
   if [[ "${is_help_requested}" == true ]]; then
@@ -882,9 +919,7 @@ function gkill() {
 
   # 3. Dependency Check (pgrep is critical)
   if ! command -v pgrep >/dev/null 2>&1; then
-    __gk_error 'Required utility "pgrep" is not installed.' \
-      "${GK_ERR_MISSING_DEPENDENCY}" \
-      || return "$?"
+    __gk_fail "${GK_ERR_MISSING_DEPENDENCY}" 'Required utility "pgrep" is not installed.' || return
   fi
 
   # 4. Resolve PIDs
@@ -893,9 +928,8 @@ function gkill() {
   if ! __gk_resolve_pids \
     "${user_search_query}" \
     resolved_target_pids_array; then
-    __gk_error "No running processes found matching: '${user_search_query}'" \
-      "${GK_ERR_NO_PROCESS}" \
-      || return "$?"
+    __gk_fail "${GK_ERR_NO_PROCESS}" \
+      "No running processes found matching: '${user_search_query}'" || return
   fi
 
   local -ir total_processes_count="${#resolved_target_pids_array[@]}"
@@ -914,9 +948,9 @@ function gkill() {
   if [[ "${is_force_mode}" == false ]]; then
     __gk_show_targets resolved_target_pids_array \
       'The following processes match your query:'
-    __gk_error 'gkill terminates nothing without -f: run it again with -f to terminate these processes.' \
-      "${GK_ERR_FORCE_REQUIRED}" \
-      || return "$?"
+    __gk_fail "${GK_ERR_FORCE_REQUIRED}" \
+      'gkill terminates nothing without -f: run it again with -f to terminate these processes.' \
+      || return
   fi
 
   # 7. Process Batch
@@ -933,8 +967,7 @@ function gkill() {
     local -r final_error_message="$(printf \
       'Failed to terminate %d/%d processes.' \
       "${failed_terminations_count}" "${total_processes_count}")"
-    __gk_error "${final_error_message}" "${GK_ERR_PARTIAL_FAILURE}" \
-      || return "$?"
+    __gk_fail "${GK_ERR_PARTIAL_FAILURE}" "${final_error_message}" || return
   fi
 
   return 0
@@ -944,14 +977,17 @@ function gkill() {
 
 # region Execution guard
 
-# Execution Guard:
-# If the script is executed directly (not sourced), run the main function.
-# If sourced, do nothing (just load the function).
-if [[ "${GK_SCRIPT_SOURCED}" == false ]]; then
-  gkill "$@"
-  exit_code="$?"
+# A shell that sources this file gets the function gkill and its helpers alone;
+# run as a program, it runs gkill under strict mode and the traps.
+# bashsupport disable=BP5001
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  set -o errexit -o nounset -o pipefail -o errtrace
+  shopt -s inherit_errexit
+  trap '__gk_internal_error "$?" "${LINENO}" "${BASH_COMMAND}"' ERR
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
 
-  exit "${exit_code}"
+  gkill "$@"
 fi
 
 # endregion Execution guard
