@@ -20,6 +20,9 @@ Icon?
 *.sublime-workspace
 *.code-workspace
 
+# Claude Code: the notes of one clone, which stay on its machine
+CLAUDE.local.md
+
 # Shell history / local stuff
 .bash_history
 .zsh_history

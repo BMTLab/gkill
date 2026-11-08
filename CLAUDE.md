@@ -1,0 +1,74 @@
+# Working in this repository
+
+gkill ends processes by PID or by a pattern of their command line, with TERM, then INT, then KILL,
+and never ends itself, the shell that runs it, or the parents of that shell.
+It is one bash file, `gkill.sh`, which runs as a program,
+and which a shell may also source for the function `gkill`.
+The repository is public, on `github.com/BMTLab/gkill`:
+its tracked files hold no path, host or user name of a machine,
+and the notes of one clone go into `CLAUDE.local.md`, which git ignores.
+
+## Map
+
+- `gkill.sh`: the program; its regions read top to bottom:
+  Constants, Usage, Error model, Output, Processes, Signals, Main and Execution guard.
+- `tests/gkill.bats`: the tests, which start processes of their own and end only those.
+- `tests/support/test-helper.bash`: the sandbox, the processes and the assertions of the tests.
+- `tests/support/bin/`: the stand-ins: a process that writes down the signals it ignores,
+  a shell of an agent that runs gkill, a parent that never reaps its child,
+  and a program that exits with the status that a test sets.
+- `tests/faults/gkill.toml`: the faults that the tests must catch.
+- `Makefile`: every task; `make help` lists them.
+- `.shellcheckrc`, `tests/.shellcheckrc`, `.editorconfig` and `.rumdl.toml`:
+  the rules of ShellCheck, shfmt and rumdl.
+
+## Commands
+
+```bash
+make check    # bash -n, ShellCheck, rumdl, shfmt and the tests: green before and after a change
+make faults   # plant each fault of tests/faults/ again; slow, so check leaves it out
+make install  # link gkill.sh into ~/.local/bin as gkill
+```
+
+## Invariants
+
+- gkill leaves out its own chain: itself, as `BASHPID` names it, also in a subshell
+  of a sourced gkill; each parent up to PID 1; and the subshell that runs `pgrep`,
+  whose command line is that of gkill.
+  The test of `asking-shell` holds this, and a change to the search keeps it green.
+- Without `-f`, and with `-n`, gkill sends no signal.
+- stdout holds the table alone, PID first, and each message goes to stderr after `gkill:`.
+  Agents read both, so each line stays short, and a long `COMMAND` keeps its start and its end.
+- The exit codes 1 to 6 are public, 1 to 5 since 1.0.0 and 6 since the list without `-f`,
+  and 70 is the code of a bug, and of a failure of pgrep itself.
+  A new code takes a number of its own, and stands in the card, `--help`, the README
+  and the test that pins the numbers.
+- The options keep the forms that getopts gave them in 1.0.0:
+  bundles such as `-fv`, and `-t5` beside `-t 5`.
+  gkill takes one PID or one pattern, and a word after it ends with the usage error:
+  a pattern that lost its quotes would match more than the agent meant.
+- The card, `--help`, the README and the CHANGELOG change with the behavior, in the same commit.
+
+## Traps
+
+- A test ends only the processes that it started, each with a marker of its own,
+  and under `-f` it gives `-t` its value in the same word:
+  a fault planted in the parse could make the next word a PID or a pattern.
+  No planted fault lets `gkill -f` reach a process outside its test.
+- bats 1.14.0 drops a failed test from its report under `BATS_TEST_TIMEOUT` and nounset,
+  so `sandbox_teardown` turns nounset off first.
+- A job that a shell without job control starts with `&` ignores INT, which bash cannot trap:
+  `start_target` gives INT its default back through `env --default-signal=INT`.
+- The ERR trap of the guard keeps the subshell of each `$(...)` beside its program,
+  where bash would replace the subshell without the trap.
+  A subshell that runs a search of processes names itself, as the one of `pgrep` does.
+- A filter of `tests/faults/gkill.toml` never starts with a dash,
+  which bats would read as options of its own.
+
+## When you
+
+| When you                                   | Read                                                   |
+| ------------------------------------------ | ------------------------------------------------------ |
+| change an option, the output or a code     | `README.md` and `CHANGELOG.md`, which change with them |
+| add a test                                 | `tests/support/test-helper.bash` for its helpers       |
+| add or change a fault for a test           | the header of `tests/faults/gkill.toml`                |
