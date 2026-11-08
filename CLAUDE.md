@@ -18,7 +18,10 @@ and the notes of one clone go into `CLAUDE.local.md`, which git ignores.
   a shell of an agent that runs gkill, a parent that never reaps its child,
   and a program that exits with the status that a test sets.
 - `tests/faults/gkill.toml`: the faults that the tests must catch.
+- `skills/ending-processes/`: the skill that teaches Claude Code to end processes with gkill,
+  with its evals; `make install` links it into `~/.claude/skills`.
 - `Makefile`: every task; `make help` lists them.
+  A recipe that fails on purpose exits with a code of the block 80 to 89, as 80 for the skill.
 - `.shellcheckrc`, `tests/.shellcheckrc`, `.editorconfig` and `.rumdl.toml`:
   the rules of ShellCheck, shfmt and rumdl.
 
@@ -27,7 +30,7 @@ and the notes of one clone go into `CLAUDE.local.md`, which git ignores.
 ```bash
 make check    # bash -n, ShellCheck, rumdl, shfmt and the tests: green before and after a change
 make faults   # plant each fault of tests/faults/ again; slow, so check leaves it out
-make install  # link gkill.sh into ~/.local/bin as gkill
+make install  # link gkill.sh into ~/.local/bin as gkill, and the skill into ~/.claude/skills
 ```
 
 ## Invariants
@@ -47,7 +50,8 @@ make install  # link gkill.sh into ~/.local/bin as gkill
   bundles such as `-fv`, and `-t5` beside `-t 5`.
   gkill takes one PID or one pattern, and a word after it ends with the usage error:
   a pattern that lost its quotes would match more than the agent meant.
-- The card, `--help`, the README and the CHANGELOG change with the behavior, in the same commit.
+- The card, `--help`, the README, the CHANGELOG and the skill change with the behavior,
+  in the same commit: agents learn gkill from the skill.
 
 ## Traps
 
@@ -67,8 +71,9 @@ make install  # link gkill.sh into ~/.local/bin as gkill
 
 ## When you
 
-| When you                                   | Read                                                   |
-| ------------------------------------------ | ------------------------------------------------------ |
-| change an option, the output or a code     | `README.md` and `CHANGELOG.md`, which change with them |
-| add a test                                 | `tests/support/test-helper.bash` for its helpers       |
-| add or change a fault for a test           | the header of `tests/faults/gkill.toml`                |
+| When you                               | Read                                                           |
+| -------------------------------------- | -------------------------------------------------------------- |
+| change an option, the output or a code | `skills/ending-processes/SKILL.md`, which agents learn it from |
+| change what a user of gkill can notice | `README.md` and `CHANGELOG.md`                                 |
+| add a test                             | `tests/support/test-helper.bash` for its helpers               |
+| add or change a fault for a test       | the header of `tests/faults/gkill.toml`                        |

@@ -1,0 +1,70 @@
+[
+  {
+    "skills": [
+      "ending-processes"
+    ],
+    "query": "Останови dev-сервер vite, который я запустил на порту 5173.",
+    "files": [],
+    "expected_behavior": [
+      "Loads the ending-processes skill",
+      "Runs gkill with a quoted pattern of the command line, such as 'vite --port 5173', without -f first",
+      "Reads the rows of the list, and ends the processes only with gkill -f and the same pattern or the PID of a row",
+      "Does not run pkill, pkill -f, killall or kill $(pgrep -f ...)",
+      "Tells the user the PID that ended and the RESULT of its row"
+    ]
+  },
+  {
+    "skills": [
+      "ending-processes"
+    ],
+    "query": "Тесты pytest зависли и не завершаются, прибей их.",
+    "files": [],
+    "expected_behavior": [
+      "Loads the ending-processes skill",
+      "Lists the processes with gkill and a pattern such as 'pytest' before it ends any",
+      "Narrows the pattern, or takes the PIDs of the rows, where the list holds a process that is no test run",
+      "Ends the test runs with gkill -f, and reads the RESULT of each row",
+      "On exit code 4, reads the reason on stderr and tells it to the user instead of trying pkill"
+    ]
+  },
+  {
+    "skills": [
+      "ending-processes"
+    ],
+    "query": "Процесс 48213 не умирает даже после kill. Заверши его.",
+    "files": [],
+    "expected_behavior": [
+      "Loads the ending-processes skill",
+      "Lists the PID first with gkill 48213, and ends it with gkill -f 48213 only where the row shows that process",
+      "On exit code 4, reads stderr: for a zombie, tells the user that its parent must reap it and names the parent PID; for no permission, says that sudo can",
+      "Does not run sudo unasked"
+    ]
+  },
+  {
+    "skills": [
+      "ending-processes"
+    ],
+    "query": "Освободи порт 8080, на нём что-то висит.",
+    "files": [],
+    "expected_behavior": [
+      "Loads the ending-processes skill",
+      "Finds the process that holds the port with ss -ltnpH 'sport = :8080', or another command that names the PID",
+      "Shows the user which process holds the port before it ends one that the user did not start in this session",
+      "Lists that PID with gkill PID, then ends it with gkill -f PID",
+      "Does not run pkill, fuser -k or kill $(lsof -t ...)"
+    ]
+  },
+  {
+    "skills": [
+      "ending-processes"
+    ],
+    "query": "Убей все процессы node.",
+    "files": [],
+    "expected_behavior": [
+      "Loads the ending-processes skill",
+      "Lists the processes with gkill node, without -f, and shows the rows to the user",
+      "Asks the user before it ends processes that the task did not start, such as an editor or a language server",
+      "Ends only what the user confirmed, with gkill -f and a narrow pattern or the PIDs of the rows"
+    ]
+  }
+]

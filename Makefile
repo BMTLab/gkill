@@ -11,6 +11,14 @@ SCRIPT := gkill.sh
 INSTALL_DIR ?= $(HOME)/.local/bin
 # The command drops the extension of its file, as a link on PATH does.
 INSTALL_NAME ?= gkill
+# The skill teaches Claude Code to end processes with gkill, in place of pkill;
+# Claude Code reads the personal skills of the user from SKILLS_DIR, in every project.
+SKILL := skills/ending-processes
+SKILLS_DIR ?= $(HOME)/.claude/skills
+SKILL_TARGET := $(SKILLS_DIR)/$(notdir $(SKILL))
+
+# The exit codes of the recipes, the block 80 to 89, apart from the codes of gkill.
+MAKE_ERR_SKILL_DIR := 80
 
 BATS ?= bats
 SHELLCHECK ?= shellcheck
@@ -67,16 +75,28 @@ faults: ## Plant each fault of tests/faults again, and fail where a test misses 
 
 check: lint test ## Run everything a change must pass
 
-install: ## Link the program into INSTALL_DIR as gkill
-	mkdir -p -- '$(INSTALL_DIR)'
+# ln -sfn would put the link of the skill inside a directory of that name,
+# so a directory that is no link stops the install before it starts.
+install: ## Link the program into INSTALL_DIR as gkill, and the skill into SKILLS_DIR
+	if [[ -d '$(SKILL_TARGET)' && ! -L '$(SKILL_TARGET)' ]]; then \
+	  printf '%s is a directory, not a link: move it aside, then run make install again\n' \
+	    '$(SKILL_TARGET)' >&2; \
+	  exit $(MAKE_ERR_SKILL_DIR); \
+	fi
+	mkdir -p -- '$(INSTALL_DIR)' '$(SKILLS_DIR)'
 	ln -sfn -- '$(CURDIR)/$(SCRIPT)' '$(INSTALL_DIR)/$(INSTALL_NAME)'
+	ln -sfn -- '$(CURDIR)/$(SKILL)' '$(SKILL_TARGET)'
 
-# Only a link into this checkout goes, so a gkill of another source stays;
+# Only a link into this checkout goes, so a gkill or a skill of another source stays;
 # a missing link is no failure, since there is nothing to remove.
-uninstall: ## Remove the link that install made
+uninstall: ## Remove the links that install made
 	link_target="$$(readlink -- '$(INSTALL_DIR)/$(INSTALL_NAME)' || true)"; \
 	  if [[ "$${link_target}" == '$(CURDIR)/$(SCRIPT)' ]]; then \
 	    rm -- '$(INSTALL_DIR)/$(INSTALL_NAME)'; \
+	  fi
+	link_target="$$(readlink -- '$(SKILL_TARGET)' || true)"; \
+	  if [[ "$${link_target}" == '$(CURDIR)/$(SKILL)' ]]; then \
+	    rm -- '$(SKILL_TARGET)'; \
 	  fi
 
 .PHONY: help lint lint-shell lint-md format format-check test faults check install uninstall

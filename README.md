@@ -22,7 +22,9 @@ End processes by PID or by a pattern of their command line: TERM first, then INT
 
 gkill needs Linux, bash 4.4 or newer, and `pgrep` and `ps` of procps.
 `make install` links `gkill.sh` into `~/.local/bin` as `gkill`,
-and `make uninstall` removes the link.
+and the skill `ending-processes` into `~/.claude/skills`,
+which teaches Claude Code to end processes with gkill in place of `pkill`, in every project.
+`make uninstall` removes both links.
 
 A shell that sources the file gets the function `gkill`, with no new process:
 

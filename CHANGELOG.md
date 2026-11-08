@@ -48,6 +48,9 @@ and this project adheres to [Semantic Versioning][semver].
   or the state of the process.
 - `make install`, which links the program into `~/.local/bin` as `gkill`,
   and `make uninstall`.
+- The skill `ending-processes` for Claude Code, which `make install` links into `~/.claude/skills`:
+  it teaches each session to end processes with gkill, in place of `pkill -f`,
+  which ends the shell of an agent whose command line holds the pattern.
 
 ### Fixed
 
