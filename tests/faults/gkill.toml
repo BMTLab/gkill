@@ -174,13 +174,12 @@ filter = "prints the usage to stdout and succeeds"
 name = "an unknown short option is skipped"
 file = "gkill.sh"
 old = '''
-      \?)
-        __gk_fail "${GK_ERR_USAGE}" "unknown option: -${OPTARG}" 'see: gkill --help' || return
+      -?*)
+        __gk_fail "${GK_ERR_USAGE}" "unknown option: ${1:0:2}" 'see: gkill --help' || return
         ;;
 '''
 new = '''
-      \?)
-        ;;
+      -?*) ;;
 '''
 tests = "tests/gkill.bats"
 filter = "an unknown option fails"
@@ -189,11 +188,16 @@ filter = "an unknown option fails"
 name = "any long option asks for help"
 file = "gkill.sh"
 old = '''
-        if [[ "${OPTARG}" != 'help' ]]; then
-          __gk_fail "${GK_ERR_USAGE}" "unknown option: --${OPTARG}" 'see: gkill --help' || return
-        fi
+      --*)
+        __gk_fail "${GK_ERR_USAGE}" "unknown option: $1" 'see: gkill --help' || return
+        ;;
 '''
 new = '''
+      --*)
+        _parsed_options_ref['help']=1
+
+        return 0
+        ;;
 '''
 tests = "tests/gkill.bats"
 filter = "an unknown long option fails"
@@ -202,9 +206,8 @@ filter = "an unknown long option fails"
 name = "-t takes any value"
 file = "gkill.sh"
 old = '''
-        if [[ ! "${current_option_argument}" =~ ^[0-9]+$ ]]; then
-          __gk_fail "${GK_ERR_USAGE}" \
-            "-t takes a whole number of seconds, not: ${current_option_argument}" || return
+        if [[ ! "$2" =~ ^[0-9]+$ ]]; then
+          __gk_fail "${GK_ERR_USAGE}" "-t takes a whole number of seconds, not: $2" || return
         fi
 '''
 new = '''
@@ -466,10 +469,10 @@ filter = "a PID with a leading zero"
 name = "-t with a leading zero reads as octal"
 file = "gkill.sh"
 old = '''
-        _parsed_options_ref['timeout']="$((10#${current_option_argument}))"
+        _parsed_options_ref['timeout']="$((10#$2))"
 '''
 new = '''
-        _parsed_options_ref['timeout']="${current_option_argument}"
+        _parsed_options_ref['timeout']="$2"
 '''
 tests = "tests/gkill.bats"
 filter = "t with a leading zero takes its seconds as decimal"
@@ -561,10 +564,47 @@ tests = "tests/gkill.bats"
 filter = "a process that outlives KILL"
 
 [[fault]]
+name = "a bundle of short options is an unknown option"
+file = "gkill.sh"
+old = '''
+        set -- "${1:0:2}" "-${1:2}" "${@:2}"
+'''
+new = '''
+        __gk_fail "${GK_ERR_USAGE}" "unknown option: $1" || return
+'''
+tests = "tests/gkill.bats"
+filter = "a bundle of short options acts as each of them|at the end of a bundle"
+
+[[fault]]
+name = "-t with its value in its own word is an unknown option"
+file = "gkill.sh"
+old = '''
+        set -- -t "${1#-t}" "${@:2}"
+'''
+new = '''
+        __gk_fail "${GK_ERR_USAGE}" "unknown option: $1" || return
+'''
+tests = "tests/gkill.bats"
+filter = "the value of -t in its own word|at the end of a bundle"
+
+[[fault]]
+name = "-t leaves its value in the next word"
+file = "gkill.sh"
+old = '''
+        _parsed_options_ref['timeout']="$((10#$2))"
+        shift
+'''
+new = '''
+        _parsed_options_ref['timeout']="$((10#$2))"
+'''
+tests = "tests/gkill.bats"
+filter = "the value of -t in the next word"
+
+[[fault]]
 name = "the value of -t is lost"
 file = "gkill.sh"
 old = '''
-        _parsed_options_ref['timeout']="$((10#${current_option_argument}))"
+        _parsed_options_ref['timeout']="$((10#$2))"
 '''
 new = '''
         :

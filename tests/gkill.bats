@@ -5,7 +5,9 @@
 #
 # Each test ends only processes that it started itself, which hold a marker of their own,
 # so that no pattern reaches a process of the user, also when a fault is planted.
-# A test that could turn a value into a pattern runs gkill without -f.
+# A test that could turn a value into a pattern runs gkill without -f,
+# and under -f, -t takes its value in the same word, as -t1,
+# so that a parse that loses the next word never makes the value a PID or a pattern.
 
 bats_require_minimum_version 1.11.0
 
@@ -43,7 +45,7 @@ function teardown() {
   start_target pid stubborn TERM INT
 
   # Act
-  run "${PROGRAM}" -f -t 1 "${pid}"
+  run "${PROGRAM}" -f -t1 "${pid}"
 
   # Assert
   assert_success
@@ -57,7 +59,7 @@ function teardown() {
   start_target pid obedient
 
   # Act
-  run "${PROGRAM}" -f -v -t 1 "${pid}"
+  run "${PROGRAM}" -f -v -t1 "${pid}"
 
   # Assert
   assert_success
@@ -126,7 +128,7 @@ function teardown() {
   start_target pid zeroed
 
   # Act
-  run "${PROGRAM}" -f -t 08 "${pid}"
+  run "${PROGRAM}" -f -t08 "${pid}"
 
   # Assert
   assert_success
@@ -311,6 +313,47 @@ bats_test_function --description '-t with a fraction fails with GK_ERR_USAGE' \
 bats_test_function --description '-t with an empty value fails with GK_ERR_USAGE' \
   -- a_timeout_that_is_no_whole_number_fails ''
 
+@test "a bundle of short options acts as each of them" {
+  # Arrange
+  local pid=''
+  start_target pid bundled
+
+  # Act
+  run --separate-stderr "${PROGRAM}" -fv "${pid}"
+
+  # Assert
+  assert_success
+  assert_process_ended "${pid}"
+  assert_stderr_contains "gkill: PID ${pid}: TERM sent, ended"
+}
+
+#######################################
+# Check that -t takes its value, so that the PID after it stays the operand.
+#
+# Arguments:
+#   $@: The options, -t and its value among them.
+#######################################
+function a_timeout_takes_its_value_and_leaves_the_operand() {
+  # Arrange: a dry run, so that a value that became the operand ends nothing.
+  local pid=''
+  start_target pid timed
+
+  # Act
+  run --separate-stderr "${PROGRAM}" "$@" "${pid}"
+
+  # Assert
+  assert_success
+  assert_output_line_count 2
+  assert_lists_pid "${pid}"
+}
+
+bats_test_function --description 'the value of -t in its own word leaves the PID the operand' \
+  -- a_timeout_takes_its_value_and_leaves_the_operand -n -t7
+bats_test_function --description 'the value of -t in the next word leaves the PID the operand' \
+  -- a_timeout_takes_its_value_and_leaves_the_operand -n -t 7
+bats_test_function --description 'the value of -t at the end of a bundle leaves the PID the operand' \
+  -- a_timeout_takes_its_value_and_leaves_the_operand -nt7
+
 @test "a call without a PID or a pattern fails with GK_ERR_USAGE" {
   # Arrange: the call names no PID and no pattern.
 
@@ -363,7 +406,7 @@ bats_test_function --description '-t with an empty value fails with GK_ERR_USAGE
   start_target stubborn_pid stubborn TERM INT
 
   # Act
-  run --separate-stderr "${PROGRAM}" -f -t 1 "${TEST_MARKER}"
+  run --separate-stderr "${PROGRAM}" -f -t1 "${TEST_MARKER}"
 
   # Assert
   assert_success
@@ -410,7 +453,7 @@ bats_test_function --description '-t with an empty value fails with GK_ERR_USAGE
   start_target pid stubborn TERM INT
 
   # Act
-  run --separate-stderr "${PROGRAM}" -f -v -t 0 "${pid}"
+  run --separate-stderr "${PROGRAM}" -f -v -t0 "${pid}"
 
   # Assert
   assert_success
@@ -470,7 +513,7 @@ bats_test_function --description '-t with an empty value fails with GK_ERR_USAGE
   start_target pid shadowed TERM INT
 
   # Act
-  run bash -c "${shadows}"'; source "$1"; gkill -f -t 1 "$2"' bash "${PROGRAM}" "${TEST_MARKER}"
+  run bash -c "${shadows}"'; source "$1"; gkill -f -t1 "$2"' bash "${PROGRAM}" "${TEST_MARKER}"
 
   # Assert
   assert_success
@@ -488,7 +531,7 @@ bats_test_function --description '-t with an empty value fails with GK_ERR_USAGE
   start_zombie zombie_pid
 
   # Act
-  run --separate-stderr "${PROGRAM}" -f -t 0 "${zombie_pid}"
+  run --separate-stderr "${PROGRAM}" -f -t0 "${zombie_pid}"
 
   # Assert
   assert_failure "${GK_ERR_PARTIAL_FAILURE}"

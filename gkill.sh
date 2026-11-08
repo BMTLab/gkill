@@ -751,14 +751,20 @@ function __gk_end_processes() {
 #######################################
 # Parse command line arguments into a map of the caller.
 #
+# The short options take the forms that getopts gave them in gkill 1.0.0:
+# a bundle such as -fv, and the value of -t in its own word or the next one, as -t5 or -t 5.
+# The first operand ends the options, and so does --.
+#
 # Arguments:
 #   1: The name of the map, which gets the keys timeout, dry_run, force,
 #      verbose and help, 1 or 0 but the timeout, and query.
 #   2...: Command line arguments ("$@").
 #
+# Outputs:
+#   The options, to the map that $1 names.
+#
 # Returns:
-#   0: Success.
-#   1: Error during parsing.
+#   0, or GK_ERR_USAGE from the fail helper.
 #######################################
 function __gk_parse_arguments() {
   local -n _parsed_options_ref=$1
@@ -772,58 +778,54 @@ function __gk_parse_arguments() {
   _parsed_options_ref['help']=0
   _parsed_options_ref['query']=''
 
-  local OPTIND=1
-  local current_option_flag
-  local current_option_argument
+  while (($# > 0)); do
+    case "$1" in
+      -h | --help)
+        _parsed_options_ref['help']=1
 
-  # The option -: lets getopts read --help, as the option - with the value help.
-  while getopts ':t:nfvh-:' current_option_flag; do
-    # getopts hands over only the letters of its optstring, : and ?,
-    # and a branch takes each, so no default branch can run.
-    # shellcheck disable=SC2249
-    case "${current_option_flag}" in
-      t)
-        current_option_argument="${OPTARG}"
-        if [[ ! "${current_option_argument}" =~ ^[0-9]+$ ]]; then
-          __gk_fail "${GK_ERR_USAGE}" \
-            "-t takes a whole number of seconds, not: ${current_option_argument}" || return
+        return 0
+        ;;
+      -f) _parsed_options_ref['force']=1 ;;
+      -n) _parsed_options_ref['dry_run']=1 ;;
+      -v) _parsed_options_ref['verbose']=1 ;;
+      -t)
+        if (($# < 2)); then
+          __gk_fail "${GK_ERR_USAGE}" '-t needs a value' 'see: gkill --help' || return
         fi
+
+        if [[ ! "$2" =~ ^[0-9]+$ ]]; then
+          __gk_fail "${GK_ERR_USAGE}" "-t takes a whole number of seconds, not: $2" || return
+        fi
+
         # 10# reads a leading zero as decimal: 08 is 8 seconds, not a failure of octal.
-        _parsed_options_ref['timeout']="$((10#${current_option_argument}))"
+        _parsed_options_ref['timeout']="$((10#$2))"
+        shift
         ;;
-      n)
-        _parsed_options_ref['dry_run']=1
+      -t?*)
+        # -t5 is -t 5, as getopts reads it.
+        set -- -t "${1#-t}" "${@:2}"
+        continue
         ;;
-      f)
-        _parsed_options_ref['force']=1
+      --)
+        shift
+        break
         ;;
-      v)
-        _parsed_options_ref['verbose']=1
+      --*)
+        __gk_fail "${GK_ERR_USAGE}" "unknown option: $1" 'see: gkill --help' || return
         ;;
-      h)
-        _parsed_options_ref['help']=1
-
-        return 0
+      -[fnvh]?*)
+        # A bundle goes on as its first option and the rest: -fv as -f -v, -ft5 as -f -t5.
+        set -- "${1:0:2}" "-${1:2}" "${@:2}"
+        continue
         ;;
-      -)
-        if [[ "${OPTARG}" != 'help' ]]; then
-          __gk_fail "${GK_ERR_USAGE}" "unknown option: --${OPTARG}" 'see: gkill --help' || return
-        fi
-
-        _parsed_options_ref['help']=1
-
-        return 0
+      -?*)
+        __gk_fail "${GK_ERR_USAGE}" "unknown option: ${1:0:2}" 'see: gkill --help' || return
         ;;
-      :)
-        __gk_fail "${GK_ERR_USAGE}" "-${OPTARG} needs a value" 'see: gkill --help' || return
-        ;;
-      \?)
-        __gk_fail "${GK_ERR_USAGE}" "unknown option: -${OPTARG}" 'see: gkill --help' || return
-        ;;
+      *) break ;;
     esac
-  done
 
-  shift $((OPTIND - 1))
+    shift
+  done
 
   if (($# == 0)); then
     __gk_fail "${GK_ERR_USAGE}" 'give a PID or a pattern' 'see: gkill --help' || return
