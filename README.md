@@ -128,7 +128,7 @@ A shell that sources gkill gets the same codes from the function.
 ## Development
 
 ```bash
-make check    # bash -n, ShellCheck, shfmt and the tests
+make check    # bash -n, ShellCheck, rumdl, shfmt and the tests
 make faults   # plant each fault of tests/faults/ and run the tests that must catch it
 ```
 

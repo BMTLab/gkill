@@ -1,6 +1,7 @@
 # Contributing to gkill
 
-We love your input! We want to make contributing to this project as easy and transparent as possible, whether it's:
+We love your input!
+We want to make contributing to this project as easy and transparent as possible, whether it's:
 
 - Reporting a bug
 - Discussing the current state of the code
@@ -26,7 +27,7 @@ use [GitHub Flow](https://guides.github.com/introduction/flow/index.html)). We a
 
 ## Any contributions you make will be under the MIT Software License
 
-In short, when you submit code changes, 
+In short, when you submit code changes,
 your submissions are understood to be under the same [MIT License](https://choosealicense.com/licenses/mit/)
 that covers the project. Feel free to contact the maintainers if that's a concern.
 
@@ -41,19 +42,20 @@ by [opening a new issue](https://github.com/BMTLab/gkill/issues/new); it's that 
 
 - A quick summary and/or background
 - Steps to reproduce
-    - Be specific!
-    - Give sample code if you can.
+  - Be specific!
+  - Give sample code if you can.
 - What you expected would happen
 - What actually happens
-- Notes (possibly including why you think this might be happening, or stuff you tried that didn't work)
+- Notes (possibly including why you think this might be happening,
+  or stuff you tried that didn't work)
 
 People *love* thorough bug reports.
 
 ## Use a Consistent Coding Style
 
-* You can use any editor you like but ensure your code conforms to the project's coding conventions
+- You can use any editor you like but ensure your code conforms to the project's coding conventions
 (e.g., indentation,comments, naming conventions).
-* Project owner uses _JetBrains PyCharm_.
+- Project owner uses *JetBrains PyCharm*.
 
 ## License
 

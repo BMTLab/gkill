@@ -15,6 +15,7 @@ INSTALL_NAME ?= gkill
 BATS ?= bats
 SHELLCHECK ?= shellcheck
 SHFMT ?= shfmt
+RUMDL ?= rumdl
 PLANT_FAULTS ?= plant-faults
 
 # bats cannot parse the @test lines of its own files, so bash -n reads only SHELL_FILES.
@@ -29,11 +30,14 @@ help: ## List the tasks
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) \
 	  | awk -F ':.*## ' '{ printf "  %-14s %s\n", $$1, $$2 }'
 
-lint: lint-shell format-check ## Run every linter, and the check of the format
+lint: lint-shell lint-md format-check ## Run every linter, and the check of the format
 
 lint-shell: ## bash -n and ShellCheck, on the program, the tests and the stand-ins
 	for file in $(SHELL_FILES); do bash -n "$${file}"; done
 	$(SHELLCHECK) $(SHELL_FILES) $(BATS_FILES)
+
+lint-md: ## rumdl, on every Markdown file, as .rumdl.toml says
+	$(RUMDL) check .
 
 format: ## Format the shell code in place, as .editorconfig says
 	$(SHFMT) -w $(SHELL_FILES) $(BATS_FILES)
@@ -75,4 +79,4 @@ uninstall: ## Remove the link that install made
 	    rm -- '$(INSTALL_DIR)/$(INSTALL_NAME)'; \
 	  fi
 
-.PHONY: help lint lint-shell format format-check test faults check install uninstall
+.PHONY: help lint lint-shell lint-md format format-check test faults check install uninstall

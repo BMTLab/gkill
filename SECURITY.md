@@ -2,7 +2,8 @@
 
 ## Reporting Potential Security Issues
 
-If you have encountered a potential security vulnerability in this project, please report it to us at
+If you have encountered a potential security vulnerability in this project,
+please report it to us at
 [neverovnikita.bmt@gmail.com](mailto:neverovnikita.bmt@gmail.com?subject=[GitHub]%20gkill).
 We will work with you to verify the vulnerability and patch it.
 
@@ -14,8 +15,8 @@ When reporting issues, please provide the following information:
 - Any other relevant information.
 
 We request that you contact us via the email address above
-and give the project contributors a chance to resolve the vulnerability and issue a new release before any public
-exposure.
+and give the project contributors a chance to resolve the vulnerability
+and issue a new release before any public exposure.
 This is to help protect the project's users and provide them with a chance
 to upgrade and/or update to protect their applications and systems.
 
