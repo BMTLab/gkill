@@ -1,68 +1,35 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
-# Name: gkill.sh
-# Author: Nikita Neverov (BMTLab)
+# End processes by PID or by a pattern of their command line, with TERM, then INT, then KILL.
+#
+# Usage: gkill [-f] [-t SECONDS] [-n] [-v] [-h|--help] PID|PATTERN;
+#   a shell may also source this file for the function gkill.
+# Effects: with -f, sends TERM, INT and KILL to each process that matches,
+#   apart from gkill itself and its parents, and waits for each to end;
+#   it needs root only for the processes of other users, and no network.
+#   Without -f, or with -n, it lists the processes and sends no signal.
+# Dependencies: pgrep and ps, of procps.
+# Settings: NO_COLOR, unset by default, which turns the colors off on a terminal too.
+# Exit codes:
+#   0 success,
+#   1 GK_ERR_GENERAL,
+#   2 GK_ERR_USAGE,
+#   3 GK_ERR_NO_PROCESS,
+#   4 GK_ERR_PARTIAL_FAILURE,
+#   5 GK_ERR_MISSING_DEPENDENCY,
+#   6 GK_ERR_FORCE_REQUIRED.
+# See: gkill --help, README.md, tests/gkill.bats.
+#
+# How it works:
+#   A PID that runs names that process alone. Any other value is an extended
+#   regular expression, which pgrep -f matches against whole command lines:
+#   of the processes of the user, or of every user under root.
+#   gkill leaves out itself and each of its parents up to PID 1,
+#   so a pattern that the shell which runs it holds ends no part of that shell.
+#   After a signal, it checks every half second, up to -t seconds,
+#   whether the process is gone, before it sends the next one.
+#
 # Version: 1.0.0
-# Date: 2025-11-21
-# License: MIT
-#
-# Description:
-#   Gracefully terminates processes by escalating signals.
-#   It attempts to stop a process using polite signals first,
-#   waiting for the process to clean up resources,
-#   before resorting to a forceful KILL.
-#
-#   Signal Escalation Chain:
-#     1. SIGTERM (15): Request termination (allows cleanup).
-#     2. SIGINT   (2): Interrupt (standard interactive stop signal).
-#     3. SIGKILL  (9): Forceful immediate termination (kernel level).
-#
-#   Behavior:
-#     - Accepts a PID or a Process Name Pattern (Extended Regex).
-#     - Resolves the input to a list of PIDs (using pgrep -f).
-#     - Excludes the script's own PID and its ancestors to prevent
-#       terminating its own invocation chain (sudo, parent shells, etc.).
-#     - Terminates only with -f; without it, lists the matches and stops,
-#       since it never asks: a script or an agent has no terminal to answer on.
-#     - Waits a specified duration between signals to verify termination.
-#     - Colors its output on a terminal only; NO_COLOR turns the colors off.
-#
-#   Permissions & Scope:
-#     - Standard User: Searches and kills ONLY processes owned
-#       by the current user. Root processes are ignored during pattern matching.
-#     - Root/Sudo: Searches ALL processes on the system.
-#
-# Usage:
-#   gkill.sh <pid|pattern>   # List the matches and terminate none
-#   gkill.sh -f nginx        # Terminate the matches
-#   gkill.sh -t 10 <name>    # Wait 10 seconds between signals
-#   gkill.sh -n <pattern>    # Dry-run (show what would be killed)
-#   gkill.sh -v <pid>        # Verbose output
-#   gkill.sh --help          # Show the usage
-#   sudo gkill.sh <service>  # Kill system/any process (requires root)
-#
-#   Note on Patterns:
-#     The pattern is interpreted as an Extended Regular Expression (ERE).
-#     - 'ge'    matches any process command line containing "ge".
-#     - '^ge'   matches processes starting with "ge".
-#     - 'ge.*'  is the regex equivalent of shell wildcard "ge*".
-#     WARNING: 'ge*' in regex means "g followed by zero or more e's",
-#              which will match plain "g" and likely return many results.
-#
-# Exit Codes:
-#   0: Success (All targeted processes terminated or operation canceled).
-#   1: GK_ERR_GENERAL
-#      Generic error.
-#   2: GK_ERR_USAGE
-#      Invalid usage or arguments.
-#   3: GK_ERR_NO_PROCESS
-#      No processes found matching the input.
-#   4: GK_ERR_PARTIAL_FAILURE
-#      Some processes could not be terminated (permission denied, etc.).
-#   5: GK_ERR_MISSING_DEPENDENCY
-#      Required system utility (pgrep) is missing.
-#   6: GK_ERR_FORCE_REQUIRED
-#      Processes match, but -f was not given, so none was terminated.
 
 # Detect whether script is sourced or executed.
 # bashsupport disable=BP5001
