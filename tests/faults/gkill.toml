@@ -449,10 +449,10 @@ filter = "a failure that no code plans"
 name = "a PID with a leading zero reads as octal"
 file = "gkill.sh"
 old = '''
-    local -r query_pid="$((10#${search_query_string}))"
+    query_pid="$((10#${search_query_string}))"
 '''
 new = '''
-    local -r query_pid="$((search_query_string))"
+    query_pid="$((search_query_string))"
 '''
 tests = "tests/gkill.bats"
 filter = "a PID with a leading zero"

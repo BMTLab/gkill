@@ -350,26 +350,25 @@ function __gk_is_process_listed() {
 }
 
 #######################################
-# Collect ancestor PIDs for the current process.
-#
-# The resulting array includes:
-#   - The PID of the process that runs gkill (BASHPID).
-#   - All parents up to (and including) PID 1, when available.
+# List gkill itself and each of its parents, up to PID 1.
 #
 # Arguments:
-#   1: Output nameref array (_ancestor_pids_ref).
+#   1: The name of an array of the caller, which gets the PIDs.
+#
+# Outputs:
+#   The PIDs, gkill first, to the array that $1 names.
 #######################################
 function __gk_collect_ancestor_pids() {
   local -n _ancestor_pids_ref=$1
-
-  _ancestor_pids_ref=()
-
   # BASHPID names the process that runs gkill, also a subshell of a sourced gkill
   # in a pipeline, where $$ names the shell that sourced it.
   local current_pid="${BASHPID}"
   local parent_pid=''
 
-  # Walk up the PPID chain until we reach PID 1 or an unknown parent.
+  _ancestor_pids_ref=()
+
+  # The walk ends at PID 1, at a parent that ps no longer lists,
+  # and at a PID that names itself as its parent.
   while [[ -n "${current_pid}" ]]; do
     _ancestor_pids_ref+=("${current_pid}")
 
@@ -377,59 +376,60 @@ function __gk_collect_ancestor_pids() {
       break
     fi
 
-    # Strip whitespace from ps output
+    # ps pads the PID with spaces.
     parent_pid="${parent_pid//[[:space:]]/}"
 
-    # Stop if parent is empty or self
     if [[ -z "${parent_pid}" || "${parent_pid}" == "${current_pid}" ]]; then
       break
     fi
 
-    if [[ "${parent_pid}" == 1 ]]; then
-      _ancestor_pids_ref+=("1")
+    if [[ "${parent_pid}" == '1' ]]; then
+      _ancestor_pids_ref+=('1')
       break
     fi
 
     current_pid="${parent_pid}"
   done
-
-  return 0
 }
 
 #######################################
-# Build pgrep flags taking into account current privileges.
+# Build the options of pgrep: the whole command line, and without root, the user alone.
 #
 # Arguments:
-#   1: Output nameref array (_pgrep_flags_ref).
+#   1: The name of an array of the caller, which gets the options.
+#
+# Globals:
+#   EUID (read).
+#
+# Outputs:
+#   The options, to the array that $1 names.
 #######################################
 function __gk_build_pgrep_flags() {
   local -n _pgrep_flags_ref=$1
 
-  _pgrep_flags_ref=('-f') # Match full command line
+  # -f matches the whole command line, not the name of the program alone.
+  _pgrep_flags_ref=('-f')
 
-  # If NOT root, restrict search to current user's UID
+  # Without root, gkill searches the processes of the user alone, which it may signal.
   if ((EUID != 0)); then
     _pgrep_flags_ref+=('-u' "${EUID}")
   fi
 }
 
 #######################################
-# Determine whether PID should be skipped as part of
-# the current invocation ancestor chain (self, sudo, shells, etc.).
+# Tell whether a PID is gkill itself or one of its parents.
 #
 # Arguments:
-#   1: PID to check.
+#   1: The PID.
 #   2...: The PIDs of gkill and its parents.
 #
 # Returns:
-#   0: PID belongs to ancestor chain (should be skipped).
-#   1: PID is not an ancestor (can be processed).
+#   0 for gkill or a parent, 1 for any other process.
 #######################################
 function __gk_should_skip_pid() {
   local -r candidate_pid="$1"
   shift
-
-  local ancestor_pid
+  local ancestor_pid=''
 
   for ancestor_pid in "$@"; do
     # ps and pgrep print each PID in one decimal form, so equal text is the same PID,
@@ -443,20 +443,18 @@ function __gk_should_skip_pid() {
 }
 
 #######################################
-# Resolve input query to an array of unique PIDs.
+# Find the processes that a PID or a pattern names, gkill and its parents left out.
 #
-# Handles explicit PIDs and name patterns via pgrep.
-# Excludes the current script's PID and all of its ancestors
-# (sudo, parent shells, etc.) to prevent killing its own invocation.
-#
-# Scope logic:
-#   If running as root ($EUID 0), searches all processes.
-#   If running as user, adds '-u $EUID' to pgrep
-#   to search only owned processes.
+# A PID that ps lists names that process alone, also one of another user,
+# whose signals then fail with no permission. Any other value is an extended
+# regular expression, which pgrep -f matches against whole command lines.
 #
 # Arguments:
-#   1: Query string (PID or Name).
-#   2: Output nameref array for PIDs (_resolved_pids_ref), empty where none matches.
+#   1: The PID or the pattern.
+#   2: The name of an array of the caller, which gets the PIDs.
+#
+# Outputs:
+#   The PIDs, in the order of pgrep, to the array that $2 names; none where none matches.
 #
 # Returns:
 #   0, GK_ERR_USAGE where pgrep cannot read the pattern,
@@ -465,28 +463,26 @@ function __gk_should_skip_pid() {
 function __gk_resolve_pids() {
   local -r search_query_string="$1"
   local -n _resolved_pids_ref=$2
+  local -a ancestor_pids_array=()
+  local -a pgrep_flags=()
+  local query_pid=''
+  local raw_pgrep_output=''
+  local -i pgrep_status=0
+  local current_pid_item=''
 
   _resolved_pids_ref=()
 
-  # Guard against empty pattern matching everything
+  # An empty pattern would match every process; the parse refuses one before this.
   if [[ -z "${search_query_string}" ]]; then
     return 0
   fi
 
-  # Precompute ancestor PIDs so we never target our own invocation chain.
-  local -a ancestor_pids_array=()
   __gk_collect_ancestor_pids ancestor_pids_array
 
-  # 1. Check if input is a valid integer (PID)
-  # Note: If a user provides a specific PID of a root process,
-  # we still attempt to add it here.
-  # The 'kill' command later will handle the "Permission denied" error.
-  # This is standard behavior.
   if [[ "${search_query_string}" =~ ^[0-9]+$ ]]; then
     # A leading zero makes a number octal in arithmetic, so 10# reads 010 as PID 10, not 8.
-    local -r query_pid="$((10#${search_query_string}))"
+    query_pid="$((10#${search_query_string}))"
 
-    # Verify it actually exists
     if __gk_is_process_listed "${query_pid}"; then
       _resolved_pids_ref+=("${query_pid}")
 
@@ -494,13 +490,7 @@ function __gk_resolve_pids() {
     fi
   fi
 
-  # 2. Use pgrep to find by name/pattern (Extended Regex)
-  # We verify pgrep availability in gkill main function.
-  local -a pgrep_flags=()
   __gk_build_pgrep_flags pgrep_flags
-
-  local raw_pgrep_output
-  local -i pgrep_status=0
 
   # pgrep runs in the subshell of $(...), whose command line is that of gkill, the pattern too.
   # The ERR trap of the guard keeps that subshell beside pgrep, which then matches it,
@@ -525,13 +515,9 @@ function __gk_resolve_pids() {
       'pgrep may say why above: fix that, then run gkill again' || return
   fi
 
-  local current_pid_item
-
   ancestor_pids_array+=("${raw_pgrep_output%%$'\n'*}")
 
-  # Split by newlines
   while IFS= read -r current_pid_item; do
-    # Skip self / ancestor processes (sudo, shells, etc.)
     if __gk_should_skip_pid "${current_pid_item}" "${ancestor_pids_array[@]}"; then
       continue
     fi
@@ -786,7 +772,6 @@ function __gk_parse_arguments() {
   local -n _parsed_options_ref=$1
   shift
 
-  # Default values
   _parsed_options_ref['timeout']=5
   _parsed_options_ref['dry_run']=0
   _parsed_options_ref['force']=0
@@ -856,7 +841,6 @@ function __gk_parse_arguments() {
 
   _parsed_options_ref['query']="$1"
 
-  # Validate empty query here to avoid downstream issues
   if [[ -z "${_parsed_options_ref['query']}" ]]; then
     __gk_fail "${GK_ERR_USAGE}" 'the PID or the pattern is empty, which would match every process' \
       'see: gkill --help' || return
