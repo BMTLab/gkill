@@ -1,0 +1,120 @@
+# tests/faults/plant.toml
+#
+# The faults that tests/plant.bats must catch in tests/faults/plant.py,
+# each planted alone by plant.py itself, in a copy of the repository:
+# the tests of the copy then run the copy of the runner, with the fault in it.
+# Each filter selects the test of one verdict, which plants its own small list
+# in the lines of gkill.sh that the test of --version covers.
+# No filter starts with a dash, which bats would read as options of its own.
+
+[[fault]]
+name = "a fault that every test passes counts as caught"
+file = "tests/faults/plant.py"
+old = '''
+    if run.failed > 0:
+'''
+new = '''
+    if run.failed >= 0:
+'''
+tests = "tests/plant.bats"
+filter = "reports a fault that every test passes as MISSED"
+
+[[fault]]
+name = "an old text that stands nowhere is planted anyway"
+file = "tests/faults/plant.py"
+old = '''
+    if found != fault.count:
+'''
+new = '''
+    if found > fault.count:
+'''
+tests = "tests/plant.bats"
+filter = "reports a fault whose old text is missing"
+
+[[fault]]
+name = "a filter that selects no test counts as missed"
+file = "tests/faults/plant.py"
+old = '''
+    if run.planned == 0:
+'''
+new = '''
+    if run.planned < 0:
+'''
+tests = "tests/plant.bats"
+filter = "reports a fault whose filter selects no test"
+
+[[fault]]
+name = "a filter that starts with a dash goes to bats"
+file = "tests/faults/plant.py"
+old = '''
+    if fault.test_filter.startswith("-"):
+'''
+new = '''
+    if fault.test_filter.startswith("--never"):
+'''
+tests = "tests/plant.bats"
+filter = "reports a fault whose filter starts with a dash"
+
+[[fault]]
+name = "a file keeps its fault for the next one"
+file = "tests/faults/plant.py"
+old = '''
+        path.write_bytes(original)
+'''
+new = '''
+        pass
+'''
+tests = "tests/plant.bats"
+filter = "puts the file back before it plants the next fault"
+
+[[fault]]
+name = "the faults go into the checkout, not into a copy"
+file = "tests/faults/plant.py"
+old = '''
+        copy = Path(folder) / REPOSITORY.name
+        shutil.copytree(
+            REPOSITORY, copy, symlinks=True, ignore=shutil.ignore_patterns(*COPY_IGNORED)
+        )
+'''
+new = '''
+        copy = REPOSITORY
+'''
+tests = "tests/plant.bats"
+filter = "writes nothing in the checkout"
+
+[[fault]]
+name = "a list without a fault passes"
+file = "tests/faults/plant.py"
+old = '''
+    if not isinstance(tables, list) or not tables:
+'''
+new = '''
+    if not isinstance(tables, list):
+'''
+tests = "tests/plant.bats"
+filter = "fails with EXIT_LIST for a list that holds no fault"
+
+[[fault]]
+name = "a wrong command line ends with the 2 of argparse"
+file = "tests/faults/plant.py"
+old = '''
+        raise UsageError(message)
+'''
+new = '''
+        super().error(message)
+'''
+tests = "tests/plant.bats"
+filter = "fails with EXIT_USAGE without a list"
+
+[[fault]]
+name = "the countdown of bats runs on after a failed test"
+file = "tests/support/test-helper.bash"
+old = '''
+  stop_targets
+  stop_jobs
+'''
+new = '''
+  stop_targets
+'''
+tests = "tests/plant.bats"
+filter = "puts the file back before it plants the next fault"

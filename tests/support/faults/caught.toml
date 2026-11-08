@@ -1,0 +1,13 @@
+# A fault that the test of --version catches: the version loses its last part.
+
+[[fault]]
+name = "the version is cut"
+file = "gkill.sh"
+old = '''
+    printf 'gkill %s\n' "${GK_VERSION}"
+'''
+new = '''
+    printf 'gkill %s\n' "${GK_VERSION%.*}"
+'''
+tests = "tests/gkill.bats"
+filter = "prints the name and the version of the card"

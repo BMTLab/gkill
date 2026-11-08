@@ -1,0 +1,13 @@
+# A fault whose filter selects no test of its file.
+
+[[fault]]
+name = "no test is selected"
+file = "gkill.sh"
+old = '''
+    printf 'gkill %s\n' "${GK_VERSION}"
+'''
+new = '''
+    printf 'gkill %s\n' "${GK_VERSION%.*}"
+'''
+tests = "tests/gkill.bats"
+filter = "no test of gkill has this name"

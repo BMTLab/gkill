@@ -1,0 +1,13 @@
+# A fault whose filter starts with a dash, which bats reads as flags of its own.
+
+[[fault]]
+name = "the filter starts with a dash"
+file = "gkill.sh"
+old = '''
+    printf 'gkill %s\n' "${GK_VERSION}"
+'''
+new = '''
+    printf 'gkill %s\n' "${GK_VERSION%.*}"
+'''
+tests = "tests/gkill.bats"
+filter = "-t sets how long gkill waits"

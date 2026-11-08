@@ -1,0 +1,25 @@
+# Two faults of the same text: the second one finds it only where the first was put back.
+
+[[fault]]
+name = "the version is cut"
+file = "gkill.sh"
+old = '''
+    printf 'gkill %s\n' "${GK_VERSION}"
+'''
+new = '''
+    printf 'gkill %s\n' "${GK_VERSION%.*}"
+'''
+tests = "tests/gkill.bats"
+filter = "prints the name and the version of the card"
+
+[[fault]]
+name = "the name is dropped"
+file = "gkill.sh"
+old = '''
+    printf 'gkill %s\n' "${GK_VERSION}"
+'''
+new = '''
+    printf '%s\n' "${GK_VERSION}"
+'''
+tests = "tests/gkill.bats"
+filter = "prints the name and the version of the card"

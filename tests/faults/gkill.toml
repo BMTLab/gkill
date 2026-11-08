@@ -1,7 +1,7 @@
 # tests/faults/gkill.toml
 #
 # The faults that tests/gkill.bats must catch,
-# each planted alone in gkill.sh by plant-faults, as the skill planting-faults says.
+# each planted alone in gkill.sh, in a copy of the repository, by tests/faults/plant.py.
 # No planted fault lets gkill -f reach a process outside its test:
 # a fault narrows a match, skips a step, breaks a decision,
 # or ends more of the processes that its own test started.

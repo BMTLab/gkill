@@ -24,12 +24,16 @@ BATS ?= bats
 SHELLCHECK ?= shellcheck
 SHFMT ?= shfmt
 RUMDL ?= rumdl
-PLANT_FAULTS ?= plant-faults
+PYTHON ?= python3
+RUFF ?= ruff
+MYPY ?= mypy
 PRE_COMMIT ?= pre-commit
 
 # bats cannot parse the @test lines of its own files, so bash -n reads only SHELL_FILES.
 SHELL_FILES := $(SCRIPT) tests/support/test-helper.bash $(wildcard tests/support/bin/*)
 BATS_FILES := $(wildcard tests/*.bats)
+# The runner of the fault lists is the one Python file, as pyproject.toml says.
+PYTHON_FILES := tests/faults/plant.py
 # bats runs the tests at the same time where GNU parallel is,
 # since each test keeps its files in BATS_TEST_TMPDIR and its processes to itself;
 # BATS_JOBS='--jobs 1' on the command line runs them one by one.
@@ -39,17 +43,24 @@ help: ## List the tasks
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) \
 	  | awk -F ':.*## ' '{ printf "  %-14s %s\n", $$1, $$2 }'
 
-lint: lint-shell lint-md format-check ## Run every linter, and the check of the format
+lint: lint-shell lint-py lint-md format-check ## Run every linter, and the check of the format
 
 lint-shell: ## bash -n and ShellCheck, on the program, the tests and the stand-ins
 	for file in $(SHELL_FILES); do bash -n "$${file}"; done
 	$(SHELLCHECK) $(SHELL_FILES) $(BATS_FILES)
 
+# A cache of ruff would only leave a .ruff_cache folder in the checkout.
+lint-py: ## ruff and mypy, on the runner of the fault lists, as pyproject.toml says
+	$(RUFF) check --no-cache $(PYTHON_FILES)
+	$(RUFF) format --no-cache --check $(PYTHON_FILES)
+	$(MYPY) $(PYTHON_FILES)
+
 lint-md: ## rumdl, on every Markdown file, as .rumdl.toml says
 	$(RUMDL) check .
 
-format: ## Format the shell code in place, as .editorconfig says
+format: ## Format the shell and the Python code in place, as .editorconfig and pyproject.toml say
 	$(SHFMT) -w $(SHELL_FILES) $(BATS_FILES)
+	$(RUFF) format --no-cache $(PYTHON_FILES)
 
 format-check: ## Check the format of the shell code, as .editorconfig says
 	$(SHFMT) -d $(SHELL_FILES) $(BATS_FILES)
@@ -57,22 +68,11 @@ format-check: ## Check the format of the shell code, as .editorconfig says
 test: ## Run the tests, which start the processes that gkill ends
 	$(BATS) $(BATS_JOBS) $(BATS_FILES)
 
-# Each list of tests/faults plants its faults again in the code as the checkout holds it,
-# as the skill planting-faults asks: each path that differs from HEAD goes with each list,
-# and --no-renames keeps a moved file from its old path.
-# A run of every fault takes long, so check leaves it out.
-# plant-faults ends with the status of a missed or broken fault, so the last line,
-# which counts the faults of every list, comes only where each was caught.
-faults: ## Plant each fault of tests/faults again, and fail where a test misses one
-	@changed_text="$$(git diff --name-only --no-renames HEAD && git ls-files --others --exclude-standard)"; \
-	changed=(); \
-	if [[ -n "$${changed_text}" ]]; then mapfile -t changed <<<"$${changed_text}"; fi; \
-	lists=(tests/faults/*.toml); \
-	for list in "$${lists[@]}"; do \
-	  $(PLANT_FAULTS) "$${list}" "$${changed[@]}"; \
-	done; \
-	faults_count="$$(cat -- "$${lists[@]}" | grep -c -x -F '[[fault]]')"; \
-	printf 'ok faults: %s of %s caught, in %s lists\n' "$${faults_count}" "$${faults_count}" "$${#lists[@]}"
+# The runner plants each fault in a copy of the checkout as it is,
+# so a change that is not committed yet meets its faults too.
+# A run of every fault takes minutes, so check leaves it out.
+faults: ## Plant each fault of tests/faults, and fail where a test misses one
+	$(PYTHON) tests/faults/plant.py tests/faults/*.toml
 
 check: lint test ## Run everything a change must pass
 
@@ -103,4 +103,4 @@ uninstall: ## Remove the links that install made
 	    rm -- '$(SKILL_TARGET)'; \
 	  fi
 
-.PHONY: help lint lint-shell lint-md format format-check test faults check hooks install uninstall
+.PHONY: help lint lint-shell lint-py lint-md format format-check test faults check hooks install uninstall

@@ -1,0 +1,64 @@
+# pyproject.toml
+#
+# The settings of ruff and mypy for tests/faults/plant.py, the one Python file of gkill,
+# which `make lint-py` checks. gkill itself is bash, so this file holds no [project].
+
+[tool.ruff]
+# plant.py runs on Python 3.11 or newer, the first with tomllib.
+target-version = "py311"
+line-length = 99
+
+[tool.ruff.lint]
+preview = true
+# Every rule, so that a new version of ruff brings its new ones in.
+select = ["ALL"]
+# Every other ignore carries a comment with its reason, as these do.
+ignore = [
+  "missing-trailing-comma", # The formatter handles trailing commas.
+  "missing-copyright-notice", # LICENSE holds the license of the project, not each file.
+]
+# The numpy convention turns off undocumented-param (D417),
+# where each parameter needs its line in the Parameters of the docstring.
+# A rule name needs preview, which this table turns on.
+extend-select = ["undocumented-param"]
+
+[tool.ruff.lint.mccabe]
+# A function holds a few steps; mccabe counts the nested functions with the one that holds them.
+max-complexity = 8
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
+
+[tool.ruff.format]
+docstring-code-format = true
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_unreachable = true
+# The checks that strict leaves off. Two stay off: disallow_any_expr flags each value
+# of the standard library typed as Any, as what tomllib.load and argparse give back,
+# and disallow_any_decorated has no decorated function here to check.
+strict_equality_for_none = true
+disallow_any_unimported = true
+disallow_any_explicit = true
+warn_unused_configs = true
+# mypy has no switch for all of its optional error codes, so a new one joins this list by hand.
+# explicit-override stays out: typing.override comes in Python 3.12,
+# and the override of argparse in plant.py has to run on 3.11.
+enable_error_code = [
+  "possibly-undefined",
+  "redundant-expr",
+  "truthy-bool",
+  "truthy-iterable",
+  "ignore-without-code",
+  "unused-awaitable",
+  "redundant-self",
+  "unused-ignore",
+  "unimported-reveal",
+  "mutable-override",
+  "exhaustive-match",
+  "deprecated",
+]
+# The cache would leave a .mypy_cache folder in the checkout, for one file that mypy reads at once.
+cache_dir = "/dev/null"
