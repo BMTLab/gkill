@@ -2,7 +2,7 @@
 
 # End processes by PID or by a pattern of their command line, with TERM, then INT, then KILL.
 #
-# Usage: gkill [-f] [-t SECONDS] [-n] [-v] [-h|--help] PID|PATTERN;
+# Usage: gkill [-f] [-n] [-v] [-t SECONDS] [--] PID|PATTERN, or gkill --help;
 #   a shell may also source this file for the function gkill.
 # Effects: with -f, sends TERM, INT and KILL to each process that matches,
 #   apart from gkill itself and its parents, and waits for each to end;
@@ -29,6 +29,8 @@
 #   so a pattern that the shell which runs it holds ends no part of that shell.
 #   After a signal, it checks every half second, up to -t seconds,
 #   whether the process is gone, before it sends the next one.
+#   A process that a script started with & ignores INT, so TERM and KILL end it.
+#   stdout gets a table, PID first, and stderr each failure, so an agent reads both short.
 #
 # Version: 1.0.0
 
@@ -47,56 +49,69 @@
 readonly GK_ERR_GENERAL GK_ERR_USAGE GK_ERR_NO_PROCESS GK_ERR_PARTIAL_FAILURE \
   GK_ERR_MISSING_DEPENDENCY GK_ERR_FORCE_REQUIRED GK_ERR_INTERNAL
 
+# A COMMAND of the table keeps 100 characters at most: its start, ... and its end,
+# so that a long command line, as one of Java, costs an agent few tokens.
+: "${__GK_COMMAND_WIDTH:=100}"
+: "${__GK_COMMAND_HEAD_WIDTH:=48}"
+: "${__GK_COMMAND_TAIL_WIDTH:=49}"
+# The step of each wait for a process to end, in seconds.
+: "${__GK_CHECK_INTERVAL_SECONDS:=0.5}"
+readonly __GK_COMMAND_WIDTH __GK_COMMAND_HEAD_WIDTH __GK_COMMAND_TAIL_WIDTH \
+  __GK_CHECK_INTERVAL_SECONDS
+
 # endregion Constants
 
 # region Usage
 
 #######################################
-# Print usage information.
+# Print the usage.
 #
 # Outputs:
-#   Usage text to stdout.
+#   The usage, to stdout.
 #######################################
 function __gk_usage() {
   command cat <<'EOF'
-gkill - terminate processes with graceful signal escalation
+Usage: gkill [-f] [-n] [-v] [-t SECONDS] [--] PID|PATTERN
 
-Usage:
-  gkill [-f] [-t seconds] [-n] [-v] [-h] <pid|pattern>
+End processes with TERM, then INT, then KILL.
+Without -f, gkill only lists the processes that match.
 
 Options:
-  -f            Terminate the matching processes. Without -f, gkill lists them,
-                terminates none and exits with GK_ERR_FORCE_REQUIRED (6).
-  -t <seconds>  Timeout in seconds to wait after each signal (default: 5).
-                The script waits up to this time for the process to exit
-                before escalating to the next, stronger signal.
-  -n            Dry-run. List matching processes but do not send signals.
-  -v            Verbose mode. Show detailed status messages.
-  -h, --help    Show this help message.
+  -f          End the processes that match.
+  -n          List them and end none, even with -f.
+  -v          Report each signal on stderr, and print whole command lines.
+  -t SECONDS  Wait up to this long after TERM and after INT (default: 5).
+  -h, --help  Print this help.
 
-Patterns:
-  Input is treated as an Extended Regex (pgrep -f).
-  Example: 'my_app' matches any command line containing "my_app".
-  Note: 'app*' in regex means "ap" followed by zero or more "p"s.
+PID or PATTERN:
+  A PID that runs names that process. Anything else is an extended regular
+  expression, which pgrep -f matches against whole command lines, so quote it,
+  as 'vite --port 5173'. 'ge*' means g and any number of e; 'ge.*' means ge
+  and anything after it.
+  gkill never ends itself, the shell that runs it, or the parents of that shell.
+  Without root, it sees only your own processes.
 
-Permissions:
-  - Without sudo: Limits search to your own processes.
-  - With sudo: Searches all system processes.
+Output:
+  stdout: a table with a row for each process, PID first. Its columns are
+  PID, USER and COMMAND; under -f, they are PID, RESULT and COMMAND.
+  RESULT is TERM, INT or KILL, the signal that ended the process;
+  gone, for one that ended before a signal; or alive.
+  A COMMAND over 100 characters keeps its start and its end, with ... between,
+  unless -v is given.
+  stderr: what went wrong, and what to do next.
 
-Colors:
-  Colors go to a terminal only, so a pipe or a file gets plain text.
-  Set NO_COLOR to a non-empty value to turn them off on a terminal too.
+Settings:
+  NO_COLOR  Any value turns off the colors that a terminal gets.
 
 Exit codes:
-  0   Success: the targets are gone, or -n listed them.
-  1   GK_ERR_GENERAL: no longer returned; a bug ends with 70.
-  2   GK_ERR_USAGE: a wrong option, a missing PID or pattern, a wrong timeout.
-  3   GK_ERR_NO_PROCESS: no running process matches.
-  4   GK_ERR_PARTIAL_FAILURE: some processes are still alive.
-  5   GK_ERR_MISSING_DEPENDENCY: pgrep is missing.
-  6   GK_ERR_FORCE_REQUIRED: processes match, but -f was not given,
-      so none was terminated; run gkill again with -f.
-  70  GK_ERR_INTERNAL: a bug in gkill; its message names the line.
+  0   success: the processes ended, or -n listed them
+  1   GK_ERR_GENERAL: no longer returned; a bug ends with 70
+  2   GK_ERR_USAGE: a wrong option or timeout, or a missing or empty PID or pattern
+  3   GK_ERR_NO_PROCESS: no process matches
+  4   GK_ERR_PARTIAL_FAILURE: a process is still alive after KILL
+  5   GK_ERR_MISSING_DEPENDENCY: pgrep is missing
+  6   GK_ERR_FORCE_REQUIRED: processes match, and none ended without -f
+  70  GK_ERR_INTERNAL: a bug in gkill; its message names the line
 EOF
 }
 
@@ -178,7 +193,7 @@ function __gk_internal_error() {
 # region Output
 
 #######################################
-# Decide whether the output should be colored.
+# Tell whether the table should be colored.
 #
 # Colors go to a terminal only, and NO_COLOR (https://no-color.org)
 # turns them off, so that a pipe, a file or an agent gets plain text.
@@ -194,91 +209,115 @@ function __gk_should_color() {
 }
 
 #######################################
-# Centralized logging function.
-# Handles verbosity checks and color formatting.
+# Cut a command line to the width of the table:
+# its start and its end stay, with ... between them.
 #
-# Colors only where __gk_should_color allows them,
-# so that a pipe gets plain text.
+# The end of a command line often tells two processes apart,
+# as the script that node runs or the port of a server does.
 #
 # Arguments:
-#   1: 1 to log, 0 not to; usually is_verbose.
-#   2: Message (string).
-#   3: Color Code (string, optional).
-#   4: 1 to leave the newline out, 0 by default.
+#   1: The name of a variable of the caller, which gets the line.
+#   2: The command line.
+#   3: 1 to keep the whole line, 0 to cut it.
 #
 # Outputs:
-#   Formatted message to stdout.
+#   The line, to the variable that $1 names.
 #######################################
-function __gk_log() {
-  local -ir should_perform_logging="$1"
-  local -r log_message_content="$2"
-  local text_color_ansi="${3:-}"
-  local -ir should_omit_newline="${4:-0}"
+function __gk_cut_command_line() {
+  local -n _cut_line_ref=$1
+  local -r whole_line="$2"
+  local -ir is_whole="$3"
 
-  if ((! should_perform_logging)); then
+  if ((is_whole || ${#whole_line} <= __GK_COMMAND_WIDTH)); then
+    _cut_line_ref="${whole_line}"
+
     return 0
   fi
 
-  # A pipe and NO_COLOR get no color, as __gk_should_color decides.
-  if ! __gk_should_color; then
-    text_color_ansi=''
-  fi
+  _cut_line_ref="${whole_line:0:__GK_COMMAND_HEAD_WIDTH}...${whole_line: -__GK_COMMAND_TAIL_WIDTH}"
+}
 
-  local -r color_reset='\033[0m'
+#######################################
+# Print the table of the processes that match: PID, USER and COMMAND.
+#
+# Arguments:
+#   1: The name of the map of users by PID.
+#   2: The name of the map of command lines by PID.
+#   3: 1 to print whole command lines, 0 to cut them.
+#   4...: The PIDs.
+#
+# Outputs:
+#   The table, a header and a row for each PID, to stdout.
+#######################################
+function __gk_print_targets() {
+  local -n _listed_users_ref=$1
+  local -n _listed_command_lines_ref=$2
+  local -ir is_whole="$3"
+  shift 3
+  local pid=''
+  local command_line=''
 
-  if [[ -n "${text_color_ansi}" ]]; then
-    if ((should_omit_newline)); then
-      printf '%b%s%b' \
-        "${text_color_ansi}" "${log_message_content}" "${color_reset}"
-    else
-      printf '%b%s%b\n' \
-        "${text_color_ansi}" "${log_message_content}" "${color_reset}"
-    fi
-  else
-    if ((should_omit_newline)); then
-      printf '%s' "${log_message_content}"
-    else
-      printf '%s\n' "${log_message_content}"
-    fi
+  printf '%-8s %-10s %s\n' 'PID' 'USER' 'COMMAND'
+
+  # A process that ended after pgrep found it has no line of ps.
+  for pid in "$@"; do
+    __gk_cut_command_line command_line "${_listed_command_lines_ref["${pid}"]:-(ended)}" "${is_whole}"
+    printf '%-8s %-10s %s\n' "${pid}" "${_listed_users_ref["${pid}"]:--}" "${command_line}"
+  done
+}
+
+#######################################
+# Report a step of a process on stderr, when -v asks for it.
+#
+# Arguments:
+#   1: 1 to report, 0 not to.
+#   2: The PID.
+#   3: What happened, such as "TERM sent, ended".
+#
+# Outputs:
+#   With $1, the step, after the name of the tool and the PID, to stderr.
+#######################################
+function __gk_report_step() {
+  if (($1)); then
+    printf 'gkill: PID %s: %s\n' "$2" "$3" >&2
   fi
 }
 
 #######################################
-# Show the table of targets under a header line.
+# Say on stderr why a process outlived KILL, and what to do next: it is a zombie,
+# the user may not signal it, or its state ends no signal, as D does.
 #
 # Arguments:
-#   1: Header line, such as the DRY-RUN one.
-#   2...: The PIDs.
+#   1: The PID.
+#   2: Its state and its parent, as ps -o stat=,ppid= prints them.
 #
 # Outputs:
-#   The header and the table to stdout.
+#   The reason, after the name of the tool and the PID, to stderr.
 #######################################
-function __gk_show_targets() {
-  local -r header_line="$1"
-  shift
+function __gk_report_alive() {
+  local -r pid="$1"
+  local state=''
+  local parent_pid=''
 
-  printf '\n%s\n' "${header_line}"
+  read -r state parent_pid <<<"$2"
 
-  # Header row
-  printf '  %-8s %-12s %-20s %s\n' \
-    'PID' 'Owner' 'Name' 'CMD'
+  if [[ "${state}" == Z* ]]; then
+    printf 'gkill: PID %s is a zombie, which its parent, PID %s, has not reaped: end the parent to free it\n' \
+      "${pid}" "${parent_pid}" >&2
 
-  local current_pid
-  local current_process_name
-  local current_process_owner
-  local current_process_command_line
+    return 0
+  fi
 
-  for current_pid in "$@"; do
-    current_process_name="$(__gk_get_process_name "${current_pid}")"
-    current_process_owner="$(__gk_get_process_owner "${current_pid}")"
-    current_process_command_line="$(__gk_get_process_command_line "${current_pid}")"
+  # kill -0 sends no signal, and fails where the user may not signal the process.
+  if ! builtin kill -0 "${pid}" 2>/dev/null; then
+    printf 'gkill: PID %s is still alive: you may not signal it, so end it with gkill under sudo\n' \
+      "${pid}" >&2
 
-    printf '  %-8d %-12s %-20s %s\n' \
-      "${current_pid}" "${current_process_owner}" \
-      "${current_process_name}" "${current_process_command_line}"
-  done
+    return 0
+  fi
 
-  printf '\n'
+  printf 'gkill: PID %s is still alive after KILL, in state %s: run gkill on it again later\n' \
+    "${pid}" "${state}" >&2
 }
 
 # endregion Output
@@ -286,7 +325,7 @@ function __gk_show_targets() {
 # region Processes
 
 #######################################
-# Check if a process is currently running.
+# Tell whether ps lists a process: one that runs, or a zombie that its parent has not reaped.
 #
 # Uses `ps -p` to avoid confusion between "no permission" and
 # "no such process" that can occur with `kill -0`.
@@ -295,8 +334,8 @@ function __gk_show_targets() {
 #   1: PID to check.
 #
 # Returns:
-#   0: Process exists.
-#   1: Process does not exist.
+#   0: ps lists the process.
+#   1: ps does not list it.
 #######################################
 function __gk_is_process_listed() {
   local -ir pid_to_check="$1"
@@ -486,66 +525,39 @@ function __gk_resolve_pids() {
 }
 
 #######################################
-# Get the name of a process by PID for display.
+# Read the user and the command line of each process, with one ps.
 #
 # Arguments:
-#   1: PID.
+#   1: The name of a map of the caller, which gets the user by PID.
+#   2: The name of a map of the caller, which gets the command line by PID.
+#   3...: The PIDs.
 #
 # Outputs:
-#   Process name (comm) to stdout.
+#   The users and the command lines, to the maps that $1 and $2 name;
+#   a process that ended after pgrep found it gets no key.
 #######################################
-function __gk_get_process_name() {
-  local -ir pid_to_lookup="$1"
-  local process_command_name=''
+function __gk_read_processes() {
+  local -n _read_users_ref=$1
+  local -n _read_command_lines_ref=$2
+  shift 2
+  local pid_list=''
+  local ps_output=''
+  local pid=''
+  local user=''
+  local command_line=''
 
-  # ps -p <pid> -o comm= outputs just the command name without headers
-  if process_command_name="$(command ps -p "${pid_to_lookup}" -o comm= 2>/dev/null)"; then
-    printf '%s' "${process_command_name}"
-  else
-    printf 'unknown'
+  printf -v pid_list '%s,' "$@"
+
+  # ps fails when none of the processes runs any more, which leaves both maps empty;
+  # -ww keeps each command line whole, and user:32 each name of a user.
+  if ! ps_output="$(command ps -ww -o pid=,user:32=,args= -p "${pid_list%,}" 2>/dev/null)"; then
+    return 0
   fi
-}
 
-#######################################
-# Get the effective user (owner) of a process for display.
-#
-# Arguments:
-#   1: PID.
-#
-# Outputs:
-#   Process owner username to stdout.
-#######################################
-function __gk_get_process_owner() {
-  local -ir pid_to_lookup="$1"
-  local process_owner_name=''
-
-  # ps -p <pid> -o user= outputs the effective username
-  if process_owner_name="$(command ps -p "${pid_to_lookup}" -o user= 2>/dev/null)"; then
-    printf '%s' "${process_owner_name}"
-  else
-    printf 'unknown'
-  fi
-}
-
-#######################################
-# Get the full command line (args) of a process by PID.
-#
-# Arguments:
-#   1: PID.
-#
-# Outputs:
-#   Full command line to stdout.
-#######################################
-function __gk_get_process_command_line() {
-  local -ir pid_to_lookup="$1"
-  local process_command_line=''
-
-  # ps -p <pid> -o args= outputs the full command line without headers
-  if process_command_line="$(command ps -p "${pid_to_lookup}" -o args= 2>/dev/null)"; then
-    printf '%s' "${process_command_line}"
-  else
-    printf 'unknown'
-  fi
+  while read -r pid user command_line; do
+    _read_users_ref["${pid}"]="${user}"
+    _read_command_lines_ref["${pid}"]="${command_line}"
+  done <<<"${ps_output}"
 }
 
 # endregion Processes
@@ -553,233 +565,181 @@ function __gk_get_process_command_line() {
 # region Signals
 
 #######################################
-# Wait for a process to exit for a specified duration.
-#
-# Loops in small intervals checking if the process is still alive.
+# Wait until ps no longer lists a process, or until the time is up.
 #
 # Arguments:
-#   1: PID to watch.
-#   2: Max wait time in seconds.
+#   1: The PID.
+#   2: How many steps of __GK_CHECK_INTERVAL_SECONDS to wait at most.
 #
 # Returns:
-#   0: Process is gone (success).
-#   1: Process is still alive after timeout.
+#   0 once the process is gone, 1 when it is still there after the last step.
 #######################################
-function __gk_wait_for_pid_death() {
-  local -ir pid_to_monitor="$1"
-  local -ir timeout_limit_seconds="$2"
+function __gk_wait_until_gone() {
+  local -r pid="$1"
+  local -ir step_limit="$2"
+  local -i step_count=0
 
-  # Calculate max cycles because we sleep 0.5s (2 cycles = 1 second)
-  local -ir max_cycles=$((timeout_limit_seconds * 2))
-  local -i current_cycle_count=0
-
-  # Non-integer sleep supported by modern coreutils
-  local -r check_interval_seconds=0.5
-
-  while __gk_is_process_listed "${pid_to_monitor}"; do
-    if ((current_cycle_count >= max_cycles)); then
+  while __gk_is_process_listed "${pid}"; do
+    if ((step_count >= step_limit)); then
       return 1
     fi
 
-    command sleep "${check_interval_seconds}"
-    current_cycle_count=$((current_cycle_count + 1))
+    command sleep "${__GK_CHECK_INTERVAL_SECONDS}"
+    step_count=$((step_count + 1))
   done
-
-  return 0
 }
 
 #######################################
-# Execute a single signal step (Send -> Log -> Wait -> Check).
-#
-# Encapsulates the logic of trying a specific signal and waiting for result.
+# Send a signal to a process, then wait until it is gone, or until the time is up.
 #
 # Arguments:
-#   1: PID.
-#   2: Signal Number (e.g. 15 or 2).
-#   3: Signal Name (e.g. "SIGTERM").
-#   4: Timeout (seconds).
-#   5: 1 for verbose output, 0 for none.
-#   6: Color for log (string).
+#   1: The PID.
+#   2: The signal: TERM, INT or KILL.
+#   3: How many steps of __GK_CHECK_INTERVAL_SECONDS to wait at most.
+#   4: 1 to report the step on stderr, 0 not to.
+#
+# Outputs:
+#   With $4, what the signal did, to stderr.
 #
 # Returns:
-#   0: Process successfully terminated.
-#   1: Process still alive or error sending signal.
+#   0 once the process is gone, 1 while it is still there.
 #######################################
-function __gk_attempt_signal_step() {
-  local -ir target_pid="$1"
-  local -ir signal_number="$2"
-  local -r signal_label="$3"
-  local -ir step_timeout_seconds="$4"
-  local -ir is_verbose_mode="$5"
-  local -r log_color_code="$6"
+function __gk_signal_and_wait() {
+  local -r pid="$1"
+  local -r signal="$2"
+  local -ir step_limit="$3"
+  local -ir is_verbose="$4"
 
-  # 1. Send Signal
-  __gk_log "${is_verbose_mode}" \
-    "  > Sending ${signal_label}..." \
-    "${log_color_code}" 1
+  # kill fails for a process that has just ended, and for one that the user may not signal.
+  if ! builtin kill "-${signal}" "${pid}" 2>/dev/null; then
+    if __gk_is_process_listed "${pid}"; then
+      __gk_report_step "${is_verbose}" "${pid}" "${signal} failed: no permission"
 
-  if ! builtin kill "-${signal_number}" "${target_pid}" 2>/dev/null; then
-    # Determine whether the PID still exists to refine the message.
-    local reason_message='Permission denied or PID gone'
-    if __gk_is_process_listed "${target_pid}"; then
-      reason_message='Permission denied'
-    else
-      reason_message='PID already gone'
+      return 1
     fi
 
-    __gk_log "${is_verbose_mode}" " FAILED (${reason_message})"
-
-    return 1
-  fi
-
-  # 2. Wait
-  if __gk_wait_for_pid_death "${target_pid}" "${step_timeout_seconds}"; then
-    __gk_log "${is_verbose_mode}" ' Terminated.'
+    __gk_report_step "${is_verbose}" "${pid}" "ended before ${signal}"
 
     return 0
   fi
 
-  # 3. Timeout reached
-  __gk_log "${is_verbose_mode}" ' Timed out.'
+  if __gk_wait_until_gone "${pid}" "${step_limit}"; then
+    __gk_report_step "${is_verbose}" "${pid}" "${signal} sent, ended"
+
+    return 0
+  fi
+
+  __gk_report_step "${is_verbose}" "${pid}" "${signal} sent, still alive"
 
   return 1
 }
 
 #######################################
-# Attempt to kill a single PID with escalation.
-#
-# Steps:
-#   1. SIGTERM -> Wait
-#   2. SIGINT  -> Wait
-#   3. SIGKILL -> Check
+# End a process with TERM, then INT, then KILL, each only while it is still alive.
 #
 # Arguments:
-#   1: PID.
-#   2: Timeout per signal (seconds).
-#   3: 1 for verbose output, 0 for none.
-#   4: 1 for a dry run, 0 for none.
+#   1: The name of a variable of the caller, which gets the result:
+#      TERM, INT or KILL, the signal after which the process was gone;
+#      gone, for a process that ended before a signal; or alive.
+#   2: The PID.
+#   3: The seconds to wait after TERM and after INT.
+#   4: 1 to report each signal on stderr, 0 not to.
 #
 # Outputs:
-#   The log of the steps to stdout;
-#   the error of a process that stays alive to stderr.
-#
-# Returns:
-#   0: Successfully killed or already gone.
-#   1: Failed to kill.
+#   The result, to the variable that $1 names; with $4, each signal, to stderr.
 #######################################
-function __gk_kill_single_pid() {
-  local -ir pid_to_kill="$1"
-  local -ir timeout_per_signal_seconds="$2"
-  local -ir is_verbose="$3"
-  local -ir is_dry_run="$4"
-  local process_name=''
-  local process_owner=''
+function __gk_end_process() {
+  local -n _result_ref=$1
+  local -r pid="$2"
+  # Each step of the wait takes half a second.
+  local -ir step_limit="$(($3 * 2))"
+  local -ir is_verbose="$4"
+  local signal=''
 
-  process_name="$(__gk_get_process_name "${pid_to_kill}")"
-  process_owner="$(__gk_get_process_owner "${pid_to_kill}")"
+  # A process that ended between the search and now is no failure.
+  if ! __gk_is_process_listed "${pid}"; then
+    __gk_report_step "${is_verbose}" "${pid}" 'ended before a signal'
+    _result_ref='gone'
 
-  # Colors go to a terminal only, as __gk_should_color decides.
-  # The header carries them inside its text, where __gk_log cannot strip them.
-  local color_red='' color_yellow='' color_green='' color_reset=''
+    return 0
+  fi
 
+  for signal in TERM INT; do
+    if __gk_signal_and_wait "${pid}" "${signal}" "${step_limit}" "${is_verbose}"; then
+      _result_ref="${signal}"
+
+      return 0
+    fi
+  done
+
+  # No process can catch KILL, so one step is enough:
+  # a process that ps still lists after it is a zombie, or one that the user may not signal.
+  if __gk_signal_and_wait "${pid}" KILL 1 "${is_verbose}"; then
+    _result_ref='KILL'
+
+    return 0
+  fi
+
+  _result_ref='alive'
+}
+
+#######################################
+# End each process, and print a row for each as it ends: PID, RESULT and COMMAND.
+#
+# Arguments:
+#   1: The name of a variable of the caller, which gets how many processes are still alive.
+#   2: The name of the map of command lines by PID.
+#   3: The seconds to wait after TERM and after INT.
+#   4: 1 to report each signal on stderr and print whole command lines, 0 not to.
+#   5...: The PIDs.
+#
+# Outputs:
+#   The count, to the variable that $1 names; the table, to stdout;
+#   why each process outlived KILL, and with $4 each signal, to stderr.
+#######################################
+function __gk_end_processes() {
+  local -n _alive_count_ref=$1
+  local -n _ended_command_lines_ref=$2
+  local -ir timeout_seconds="$3"
+  local -ir is_verbose="$4"
+  shift 4
+  local -A result_colors=()
+  local color_reset=''
+  local color=''
+  local pid=''
+  local result=''
+  local process_status=''
+  local command_line=''
+
+  _alive_count_ref=0
+
+  # A terminal gets the result in color: green for TERM and INT, yellow for KILL, red for alive.
   if __gk_should_color; then
-    color_red='\033[31m'
-    color_yellow='\033[33m'
-    color_green='\033[32m'
+    result_colors=(['TERM']='\033[32m' ['INT']='\033[32m' ['KILL']='\033[33m' ['alive']='\033[31m')
     color_reset='\033[0m'
   fi
 
-  # Header Log (Always show if verbose or dry-run)
-  local -i should_log_header=0
+  printf '%-8s %-7s %s\n' 'PID' 'RESULT' 'COMMAND'
 
-  if ((is_verbose || is_dry_run)); then
-    should_log_header=1
-  fi
+  # A process that ended after pgrep found it has no line of ps.
+  for pid in "$@"; do
+    __gk_end_process result "${pid}" "${timeout_seconds}" "${is_verbose}"
 
-  if ((should_log_header)); then
-    local -r header_message="$(printf \
-      'Targeting PID: %b%d%b (%s) [Owner: %s]' \
-      "${color_yellow}" "${pid_to_kill}" "${color_reset}" \
-      "${process_name}" "${process_owner}")"
-    __gk_log 1 "${header_message}"
-  fi
-
-  # If process already died between discovery and handling, treat as success.
-  if ! __gk_is_process_listed "${pid_to_kill}"; then
-    if ((is_verbose || is_dry_run)); then
-      __gk_log 1 "$(printf '  Not running anymore. Skipping.')"
+    # ps fails for a process that ended after the last check of KILL, which is no failure.
+    if [[ "${result}" == 'alive' ]]; then
+      if process_status="$(command ps -o stat=,ppid= -p "${pid}" 2>/dev/null)"; then
+        __gk_report_alive "${pid}" "${process_status}"
+      else
+        result='KILL'
+      fi
     fi
 
-    return 0
-  fi
+    __gk_cut_command_line command_line "${_ended_command_lines_ref["${pid}"]:-(ended)}" "${is_verbose}"
+    color="${result_colors["${result}"]:-}"
+    printf '%-8s %b%-7s%b %s\n' "${pid}" "${color}" "${result}" "${color:+${color_reset}}" "${command_line}"
 
-  if ((is_dry_run)); then
-    return 0
-  fi
-
-  # Step 1: SIGTERM (15)
-  if __gk_attempt_signal_step \
-    "${pid_to_kill}" 15 'SIGTERM' "${timeout_per_signal_seconds}" \
-    "${is_verbose}" "${color_green}"; then
-    return 0
-  fi
-
-  # Step 2: SIGINT (2)
-  if __gk_attempt_signal_step \
-    "${pid_to_kill}" 2 'SIGINT' "${timeout_per_signal_seconds}" \
-    "${is_verbose}" "${color_yellow}"; then
-    return 0
-  fi
-
-  # Step 3: SIGKILL (9)
-  __gk_log "${is_verbose}" \
-    '  > Sending SIGKILL...' "${color_red}" 1
-
-  # A KILL that fails, as for a PID that is gone or not the user's, shows in the check below.
-  builtin kill -9 "${pid_to_kill}" 2>/dev/null || true
-  command sleep 0.5 # Kernel cleanup time
-
-  if ! __gk_is_process_listed "${pid_to_kill}"; then
-    __gk_log "${is_verbose}" " Killed!"
-
-    return 0
-  fi
-
-  # Failure: the error goes to stderr, apart from the log of the steps on stdout,
-  # and without color, as the errors of __gk_fail.
-  printf 'gkill: PID %d is still alive (a zombie, or permission denied)\n' \
-    "${pid_to_kill}" >&2
-
-  return 1
-}
-
-#######################################
-# Iterate over target PIDs and attempt termination.
-#
-# Arguments:
-#   1: Nameref for failure count output (_failure_count_ref).
-#   2: Timeout (int).
-#   3: 1 for verbose output, 0 for none.
-#   4: 1 for a dry run, 0 for none.
-#   5...: The PIDs.
-#######################################
-function __gk_process_batch_termination() {
-  local -n _failure_count_ref=$1
-  local -ir timeout_limit="$2"
-  local -ir is_verbose="$3"
-  local -ir is_dry_run="$4"
-  shift 4
-
-  _failure_count_ref=0
-  local current_target_pid
-
-  for current_target_pid in "$@"; do
-    if ! __gk_kill_single_pid \
-      "${current_target_pid}" \
-      "${timeout_limit}" \
-      "${is_verbose}" \
-      "${is_dry_run}"; then
-      _failure_count_ref=$((_failure_count_ref + 1))
+    if [[ "${result}" == 'alive' ]]; then
+      _alive_count_ref=$((_alive_count_ref + 1))
     fi
   done
 }
@@ -825,7 +785,8 @@ function __gk_parse_arguments() {
       t)
         current_option_argument="${OPTARG}"
         if [[ ! "${current_option_argument}" =~ ^[0-9]+$ ]]; then
-          __gk_fail "${GK_ERR_USAGE}" 'Timeout must be an integer.' || return
+          __gk_fail "${GK_ERR_USAGE}" \
+            "-t takes a whole number of seconds, not: ${current_option_argument}" || return
         fi
         # 10# reads a leading zero as decimal: 08 is 8 seconds, not a failure of octal.
         _parsed_options_ref['timeout']="$((10#${current_option_argument}))"
@@ -846,7 +807,7 @@ function __gk_parse_arguments() {
         ;;
       -)
         if [[ "${OPTARG}" != 'help' ]]; then
-          __gk_fail "${GK_ERR_USAGE}" "Invalid option: --${OPTARG}" || return
+          __gk_fail "${GK_ERR_USAGE}" "unknown option: --${OPTARG}" 'see: gkill --help' || return
         fi
 
         _parsed_options_ref['help']=1
@@ -854,10 +815,10 @@ function __gk_parse_arguments() {
         return 0
         ;;
       :)
-        __gk_fail "${GK_ERR_USAGE}" "Option -${OPTARG} requires an argument." || return
+        __gk_fail "${GK_ERR_USAGE}" "-${OPTARG} needs a value" 'see: gkill --help' || return
         ;;
       \?)
-        __gk_fail "${GK_ERR_USAGE}" "Invalid option: -${OPTARG}" || return
+        __gk_fail "${GK_ERR_USAGE}" "unknown option: -${OPTARG}" 'see: gkill --help' || return
         ;;
     esac
   done
@@ -865,96 +826,79 @@ function __gk_parse_arguments() {
   shift $((OPTIND - 1))
 
   if (($# == 0)); then
-    __gk_fail "${GK_ERR_USAGE}" 'No PID or process name specified.' || return
+    __gk_fail "${GK_ERR_USAGE}" 'give a PID or a pattern' 'see: gkill --help' || return
   fi
 
   _parsed_options_ref['query']="$1"
 
   # Validate empty query here to avoid downstream issues
   if [[ -z "${_parsed_options_ref['query']}" ]]; then
-    __gk_fail "${GK_ERR_USAGE}" 'PID or process name cannot be empty.' || return
+    __gk_fail "${GK_ERR_USAGE}" 'the PID or the pattern is empty, which would match every process' \
+      'see: gkill --help' || return
   fi
 
   return 0
 }
 
 #######################################
-# Main logic orchestrator.
+# List the processes that a PID or a pattern names, or end them with -f.
 #
 # Arguments:
 #   $@: Command line arguments.
 #
+# Outputs:
+#   The table of the processes to stdout;
+#   each failure, and with -v each signal, to stderr.
+#
 # Returns:
-#   0: Success.
-#   Non-zero: Error.
+#   0, or a code of the fail helper: GK_ERR_USAGE, GK_ERR_NO_PROCESS, GK_ERR_PARTIAL_FAILURE,
+#   GK_ERR_MISSING_DEPENDENCY or GK_ERR_FORCE_REQUIRED.
 #######################################
 function gkill() {
   local -A options=()
+  local -a pids=()
+  # shellcheck disable=SC2034 # Passed by name to helpers, which use it.
+  local -A users=() command_lines=()
+  local -i alive_count=0
 
-  # 1. Parse Arguments
   __gk_parse_arguments options "$@" || return
 
-  # 2. Handle Help
   if ((options['help'])); then
     __gk_usage
 
     return 0
   fi
 
-  # 3. Dependency Check (pgrep is critical)
   if ! command -v pgrep >/dev/null 2>&1; then
-    __gk_fail "${GK_ERR_MISSING_DEPENDENCY}" 'Required utility "pgrep" is not installed.' || return
+    __gk_fail "${GK_ERR_MISSING_DEPENDENCY}" 'pgrep is missing: install procps' || return
   fi
 
-  # 4. Resolve PIDs
-  local -a resolved_target_pids_array=()
-
-  if ! __gk_resolve_pids \
-    "${options['query']}" \
-    resolved_target_pids_array; then
-    __gk_fail "${GK_ERR_NO_PROCESS}" \
-      "No running processes found matching: '${options['query']}'" || return
+  if ! __gk_resolve_pids "${options['query']}" pids; then
+    __gk_fail "${GK_ERR_NO_PROCESS}" "no process matches: ${options['query']}" \
+      'it has ended already, or the pattern misses it: try a wider one without -f' || return
   fi
 
-  local -ir total_processes_count="${#resolved_target_pids_array[@]}"
-  # At this point we know there is at least one PID.
+  __gk_read_processes users command_lines "${pids[@]}"
 
-  # 5. Dry-run: show table and exit
   if ((options['dry_run'])); then
-    __gk_show_targets 'DRY-RUN: The following processes match your query:' \
-      "${resolved_target_pids_array[@]}"
+    __gk_print_targets users command_lines "${options['verbose']}" "${pids[@]}"
 
     return 0
   fi
 
-  # 6. Without -f, list the targets and stop.
   # gkill never asks, since a script or an agent has no terminal to answer on.
   if ((! options['force'])); then
-    __gk_show_targets 'The following processes match your query:' \
-      "${resolved_target_pids_array[@]}"
-    __gk_fail "${GK_ERR_FORCE_REQUIRED}" \
-      'gkill terminates nothing without -f: run it again with -f to terminate these processes.' \
-      || return
+    __gk_print_targets users command_lines "${options['verbose']}" "${pids[@]}"
+    __gk_fail "${GK_ERR_FORCE_REQUIRED}" 'none ended: add -f to end the processes listed' || return
   fi
 
-  # 7. Process Batch
-  local -i failed_terminations_count=0
-  __gk_process_batch_termination \
-    failed_terminations_count \
-    "${options['timeout']}" \
-    "${options['verbose']}" \
-    0 \
-    "${resolved_target_pids_array[@]}"
+  __gk_end_processes alive_count command_lines \
+    "${options['timeout']}" "${options['verbose']}" "${pids[@]}"
 
-  # 8. Final Report/Exit
-  if ((failed_terminations_count > 0)); then
-    local -r final_error_message="$(printf \
-      'Failed to terminate %d/%d processes.' \
-      "${failed_terminations_count}" "${total_processes_count}")"
-    __gk_fail "${GK_ERR_PARTIAL_FAILURE}" "${final_error_message}" || return
+  if ((alive_count > 0)); then
+    __gk_fail "${GK_ERR_PARTIAL_FAILURE}" \
+      "still alive: ${alive_count} of ${#pids[@]} processes, each with its reason above" || return
   fi
-
-  return 0
 }
 
 # endregion Main

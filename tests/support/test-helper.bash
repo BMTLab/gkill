@@ -342,6 +342,66 @@ function assert_stderr_empty() {
 }
 
 #######################################
+# Assert that a line of the output of the last run matches an extended regular expression.
+#
+# Arguments:
+#   1: The expression, which each line meets alone.
+#
+# Globals:
+#   output: The output of the last run.
+#######################################
+function assert_output_line() {
+  if (($# != 1)); then
+    printf 'assert_output_line: needs an expression, not %d arguments\n' "$#" >&2
+
+    return 1
+  fi
+
+  local -r line_pattern="$1"
+  local -a output_lines=()
+  local line=''
+
+  mapfile -t output_lines <<<"${output}"
+
+  for line in "${output_lines[@]}"; do
+    if [[ "${line}" =~ ${line_pattern} ]]; then
+      return 0
+    fi
+  done
+
+  fail_with_report "no line matches: ${line_pattern}"
+}
+
+#######################################
+# Assert that the output of the last run has a number of lines.
+#
+# Arguments:
+#   1: The number of lines.
+#
+# Globals:
+#   output: The output of the last run.
+#######################################
+function assert_output_line_count() {
+  if (($# != 1)) || [[ ! "$1" =~ ^[0-9]+$ ]]; then
+    printf 'assert_output_line_count: needs a number, not: %s\n' "$*" >&2
+
+    return 1
+  fi
+
+  local -ir expected="10#$1"
+  local -a output_lines=()
+
+  # An empty output has no line, where mapfile would read one empty line.
+  if [[ -n "${output}" ]]; then
+    mapfile -t output_lines <<<"${output}"
+  fi
+
+  if ((${#output_lines[@]} != expected)); then
+    fail_with_report "expected ${expected} lines, got ${#output_lines[@]}"
+  fi
+}
+
+#######################################
 # Assert that a line of the output of the last run starts with a PID,
 # as a row of the table of targets does.
 #

@@ -11,10 +11,10 @@
 name = "the second signal is TERM again, not INT"
 file = "gkill.sh"
 old = '''
-    "${pid_to_kill}" 2 'SIGINT' "${timeout_per_signal_seconds}" \
+  for signal in TERM INT; do
 '''
 new = '''
-    "${pid_to_kill}" 15 'SIGINT' "${timeout_per_signal_seconds}" \
+  for signal in TERM TERM; do
 '''
 tests = "tests/gkill.bats"
 filter = "gets TERM, then INT, then KILL"
@@ -23,10 +23,10 @@ filter = "gets TERM, then INT, then KILL"
 name = "no KILL after INT"
 file = "gkill.sh"
 old = '''
-  builtin kill -9 "${pid_to_kill}" 2>/dev/null || true
+  if __gk_signal_and_wait "${pid}" KILL 1 "${is_verbose}"; then
 '''
 new = '''
-  : "${pid_to_kill}"
+  if __gk_signal_and_wait "${pid}" TERM 1 "${is_verbose}"; then
 '''
 tests = "tests/gkill.bats"
 filter = "gets TERM, then INT, then KILL"
@@ -35,16 +35,14 @@ filter = "gets TERM, then INT, then KILL"
 name = "a TERM that ends the process still goes on to INT and KILL"
 file = "gkill.sh"
 old = '''
-  if __gk_attempt_signal_step \
-    "${pid_to_kill}" 15 'SIGTERM' "${timeout_per_signal_seconds}" \
-    "${is_verbose}" "${color_green}"; then
-    return 0
-  fi
+    if __gk_signal_and_wait "${pid}" "${signal}" "${step_limit}" "${is_verbose}"; then
+      _result_ref="${signal}"
+
+      return 0
+    fi
 '''
 new = '''
-  __gk_attempt_signal_step \
-    "${pid_to_kill}" 15 'SIGTERM' "${timeout_per_signal_seconds}" \
-    "${is_verbose}" "${color_green}" || true
+    __gk_signal_and_wait "${pid}" "${signal}" "${step_limit}" "${is_verbose}" || true
 '''
 tests = "tests/gkill.bats"
 filter = "a process that TERM ends gets no INT and no KILL"
@@ -53,10 +51,10 @@ filter = "a process that TERM ends gets no INT and no KILL"
 name = "-t counts its seconds as half seconds"
 file = "gkill.sh"
 old = '''
-  local -ir max_cycles=$((timeout_limit_seconds * 2))
+  local -ir step_limit="$(($3 * 2))"
 '''
 new = '''
-  local -ir max_cycles=$((timeout_limit_seconds * 1))
+  local -ir step_limit="$(($3 * 1))"
 '''
 tests = "tests/gkill.bats"
 filter = "sets how long gkill waits after each signal"
@@ -177,7 +175,7 @@ name = "an unknown short option is skipped"
 file = "gkill.sh"
 old = '''
       \?)
-        __gk_fail "${GK_ERR_USAGE}" "Invalid option: -${OPTARG}" || return
+        __gk_fail "${GK_ERR_USAGE}" "unknown option: -${OPTARG}" 'see: gkill --help' || return
         ;;
 '''
 new = '''
@@ -192,7 +190,7 @@ name = "any long option asks for help"
 file = "gkill.sh"
 old = '''
         if [[ "${OPTARG}" != 'help' ]]; then
-          __gk_fail "${GK_ERR_USAGE}" "Invalid option: --${OPTARG}" || return
+          __gk_fail "${GK_ERR_USAGE}" "unknown option: --${OPTARG}" 'see: gkill --help' || return
         fi
 '''
 new = '''
@@ -205,7 +203,8 @@ name = "-t takes any value"
 file = "gkill.sh"
 old = '''
         if [[ ! "${current_option_argument}" =~ ^[0-9]+$ ]]; then
-          __gk_fail "${GK_ERR_USAGE}" 'Timeout must be an integer.' || return
+          __gk_fail "${GK_ERR_USAGE}" \
+            "-t takes a whole number of seconds, not: ${current_option_argument}" || return
         fi
 '''
 new = '''
@@ -218,7 +217,7 @@ name = "a call without a PID or a pattern goes on"
 file = "gkill.sh"
 old = '''
   if (($# == 0)); then
-    __gk_fail "${GK_ERR_USAGE}" 'No PID or process name specified.' || return
+    __gk_fail "${GK_ERR_USAGE}" 'give a PID or a pattern' 'see: gkill --help' || return
   fi
 '''
 new = '''
@@ -231,7 +230,8 @@ name = "an empty pattern goes on"
 file = "gkill.sh"
 old = '''
   if [[ -z "${_parsed_options_ref['query']}" ]]; then
-    __gk_fail "${GK_ERR_USAGE}" 'PID or process name cannot be empty.' || return
+    __gk_fail "${GK_ERR_USAGE}" 'the PID or the pattern is empty, which would match every process' \
+      'see: gkill --help' || return
   fi
 '''
 new = '''
@@ -271,14 +271,12 @@ filter = "sourced, gkill returns its status"
 name = "a process that outlives KILL counts as ended"
 file = "gkill.sh"
 old = '''
-    "${pid_to_kill}" >&2
-
-  return 1
+  _result_ref='alive'
+}
 '''
 new = '''
-    "${pid_to_kill}" >&2
-
-  return 0
+  _result_ref='KILL'
+}
 '''
 tests = "tests/gkill.bats"
 filter = "a process that outlives KILL"
@@ -395,10 +393,10 @@ filter = "sourced, gkill runs the real ps, pgrep and kill"
 name = "sourced, gkill runs a function kill of the shell"
 file = "gkill.sh"
 old = '''
-  if ! builtin kill "-${signal_number}" "${target_pid}" 2>/dev/null; then
+  if ! builtin kill "-${signal}" "${pid}" 2>/dev/null; then
 '''
 new = '''
-  if ! kill "-${signal_number}" "${target_pid}" 2>/dev/null; then
+  if ! kill "-${signal}" "${pid}" 2>/dev/null; then
 '''
 tests = "tests/gkill.bats"
 filter = "sourced, gkill runs the real ps, pgrep and kill"
@@ -487,6 +485,80 @@ command pgrep "${pgrep_flags[@]}" "${search_query_string}")"; then
 '''
 tests = "tests/gkill.bats"
 filter = "a pattern that starts with a dash"
+
+[[fault]]
+name = "the listing opens with a blank line"
+file = "gkill.sh"
+old = '''
+  printf '%-8s %-10s %s\n' 'PID' 'USER' 'COMMAND'
+'''
+new = '''
+  printf '\n%-8s %-10s %s\n' 'PID' 'USER' 'COMMAND'
+'''
+tests = "tests/gkill.bats"
+filter = "a listing prints a header and one row for each process"
+
+[[fault]]
+name = "a row of -f names INT for a process that KILL ended"
+file = "gkill.sh"
+old = '''
+  if __gk_signal_and_wait "${pid}" KILL 1 "${is_verbose}"; then
+    _result_ref='KILL'
+'''
+new = '''
+  if __gk_signal_and_wait "${pid}" KILL 1 "${is_verbose}"; then
+    _result_ref='INT'
+'''
+tests = "tests/gkill.bats"
+filter = "each row names the signal after which its process was gone"
+
+[[fault]]
+name = "a long command line keeps only its start"
+file = "gkill.sh"
+old = '''
+  _cut_line_ref="${whole_line:0:__GK_COMMAND_HEAD_WIDTH}...${whole_line: -__GK_COMMAND_TAIL_WIDTH}"
+'''
+new = '''
+  _cut_line_ref="${whole_line:0:__GK_COMMAND_WIDTH - 3}..."
+'''
+tests = "tests/gkill.bats"
+filter = "a long command line keeps its start and its end"
+
+[[fault]]
+name = "-v cuts a long command line too"
+file = "gkill.sh"
+old = '''
+  if ((is_whole || ${#whole_line} <= __GK_COMMAND_WIDTH)); then
+'''
+new = '''
+  if ((${#whole_line} <= __GK_COMMAND_WIDTH)); then
+'''
+tests = "tests/gkill.bats"
+filter = "v prints a long command line whole"
+
+[[fault]]
+name = "-v reports its steps on stdout"
+file = "gkill.sh"
+old = '''
+    printf 'gkill: PID %s: %s\n' "$2" "$3" >&2
+'''
+new = '''
+    printf 'gkill: PID %s: %s\n' "$2" "$3"
+'''
+tests = "tests/gkill.bats"
+filter = "v reports each signal on stderr"
+
+[[fault]]
+name = "a zombie gets the reason of a process in another state"
+file = "gkill.sh"
+old = '''
+  if [[ "${state}" == Z* ]]; then
+'''
+new = '''
+  if [[ "${state}" == X* ]]; then
+'''
+tests = "tests/gkill.bats"
+filter = "a process that outlives KILL"
 
 [[fault]]
 name = "the value of -t is lost"

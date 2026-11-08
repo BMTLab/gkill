@@ -127,8 +127,6 @@ gkill -f geany
 sudo gkill -f sshd
 ```
 
-<img width="1602" height="502" alt="image" src="https://github.com/user-attachments/assets/e1c3bba6-4bc1-4a3e-a6ed-591a0493f069" />
-
 ### Dry‑run first
 
 ```bash
@@ -136,7 +134,7 @@ sudo gkill -f sshd
 gkill -n geany
 ```
 
-Dry‑run mode prints the same process table as a call without `-f`, but with a **DRY‑RUN** header,
+Dry‑run mode prints the same table of processes as a call without `-f`,
 and exits with 0.
 
 ### Increase the timeout between signals

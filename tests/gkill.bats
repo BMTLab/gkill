@@ -335,6 +335,90 @@ bats_test_function --description '-t with an empty value fails with GK_ERR_USAGE
 
 # region Output
 
+@test "a listing prints a header and one row for each process: PID, USER and COMMAND" {
+  # Arrange
+  local first_pid=''
+  local second_pid=''
+  local user=''
+  start_target first_pid first
+  start_target second_pid second
+  user="$(id -un)"
+
+  # Act
+  run --separate-stderr "${PROGRAM}" -n "${TEST_MARKER}"
+
+  # Assert
+  assert_success
+  assert_output_line_count 3
+  assert_output_line '^PID +USER +COMMAND$'
+  assert_output_line "^${first_pid} +${user} +[^ ]"
+  assert_output_line "^${second_pid} +${user} +[^ ]"
+}
+
+@test "with -f, each row names the signal after which its process was gone" {
+  # Arrange
+  local obedient_pid=''
+  local stubborn_pid=''
+  start_target obedient_pid obedient
+  start_target stubborn_pid stubborn TERM INT
+
+  # Act
+  run --separate-stderr "${PROGRAM}" -f -t 1 "${TEST_MARKER}"
+
+  # Assert
+  assert_success
+  assert_output_line_count 3
+  assert_output_line '^PID +RESULT +COMMAND$'
+  assert_output_line "^${obedient_pid} +TERM +[^ ]"
+  assert_output_line "^${stubborn_pid} +KILL +[^ ]"
+}
+
+@test "a long command line keeps its start and its end" {
+  # Arrange: the name alone makes the command line longer than the table.
+  local pid=''
+  local -r name='long-name-of-a-process-that-makes-its-command-line-long'
+  local -r whole_line="bash ${SUPPORT_DIRECTORY}/bin/target-process ${BATS_TEST_TMPDIR}/${TEST_MARKER}-${name}.log"
+  start_target pid "${name}"
+
+  # Act
+  run --separate-stderr "${PROGRAM}" -n "${pid}"
+
+  # Assert: the first 48 characters, ..., and the last 49, 100 in all.
+  assert_success
+  assert_output_contains " ${whole_line:0:48}...${whole_line: -49}"
+  assert_output_lacks "${whole_line}"
+}
+
+@test "-v prints a long command line whole" {
+  # Arrange: the name alone makes the command line longer than the table.
+  local pid=''
+  local -r name='long-name-of-a-process-that-makes-its-command-line-long'
+  local -r whole_line="bash ${SUPPORT_DIRECTORY}/bin/target-process ${BATS_TEST_TMPDIR}/${TEST_MARKER}-${name}.log"
+  start_target pid "${name}"
+
+  # Act
+  run --separate-stderr "${PROGRAM}" -n -v "${pid}"
+
+  # Assert
+  assert_success
+  assert_output_contains " ${whole_line}"
+}
+
+@test "-v reports each signal on stderr, and stdout keeps the table alone" {
+  # Arrange
+  local pid=''
+  start_target pid stubborn TERM INT
+
+  # Act
+  run --separate-stderr "${PROGRAM}" -f -v -t 0 "${pid}"
+
+  # Assert
+  assert_success
+  assert_output_line_count 2
+  assert_stderr_contains "gkill: PID ${pid}: TERM sent, still alive"
+  assert_stderr_contains "gkill: PID ${pid}: KILL sent, ended"
+}
+
 @test "in a pipe, the output holds no escape of the terminal" {
   # Arrange: run hands gkill a pipe as its stdout, where a color is noise.
   local pid=''
@@ -408,7 +492,7 @@ bats_test_function --description '-t with an empty value fails with GK_ERR_USAGE
 
   # Assert
   assert_failure "${GK_ERR_PARTIAL_FAILURE}"
-  assert_stderr_contains "${zombie_pid}"
+  assert_stderr_contains "gkill: PID ${zombie_pid} is a zombie"
 }
 
 @test "a missing pgrep fails with GK_ERR_MISSING_DEPENDENCY" {
