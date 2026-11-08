@@ -305,10 +305,10 @@ filter = "a missing pgrep"
 name = "GK_ERR_GENERAL moves to 10"
 file = "gkill.sh"
 old = '''
-  readonly GK_ERR_GENERAL=1
+: "${GK_ERR_GENERAL:=1}"
 '''
 new = '''
-  readonly GK_ERR_GENERAL=10
+: "${GK_ERR_GENERAL:=10}"
 '''
 tests = "tests/gkill.bats"
 filter = "GK_ERR_GENERAL is 1"
@@ -317,10 +317,10 @@ filter = "GK_ERR_GENERAL is 1"
 name = "GK_ERR_USAGE moves to 10"
 file = "gkill.sh"
 old = '''
-  readonly GK_ERR_USAGE=2
+: "${GK_ERR_USAGE:=2}"
 '''
 new = '''
-  readonly GK_ERR_USAGE=10
+: "${GK_ERR_USAGE:=10}"
 '''
 tests = "tests/gkill.bats"
 filter = "GK_ERR_USAGE is 2"
@@ -329,10 +329,10 @@ filter = "GK_ERR_USAGE is 2"
 name = "GK_ERR_NO_PROCESS moves to 20"
 file = "gkill.sh"
 old = '''
-  readonly GK_ERR_NO_PROCESS=3
+: "${GK_ERR_NO_PROCESS:=3}"
 '''
 new = '''
-  readonly GK_ERR_NO_PROCESS=20
+: "${GK_ERR_NO_PROCESS:=20}"
 '''
 tests = "tests/gkill.bats"
 filter = "GK_ERR_NO_PROCESS is 3"
@@ -341,10 +341,10 @@ filter = "GK_ERR_NO_PROCESS is 3"
 name = "GK_ERR_PARTIAL_FAILURE moves to 30"
 file = "gkill.sh"
 old = '''
-  readonly GK_ERR_PARTIAL_FAILURE=4
+: "${GK_ERR_PARTIAL_FAILURE:=4}"
 '''
 new = '''
-  readonly GK_ERR_PARTIAL_FAILURE=30
+: "${GK_ERR_PARTIAL_FAILURE:=30}"
 '''
 tests = "tests/gkill.bats"
 filter = "GK_ERR_PARTIAL_FAILURE is 4"
@@ -353,10 +353,10 @@ filter = "GK_ERR_PARTIAL_FAILURE is 4"
 name = "GK_ERR_MISSING_DEPENDENCY moves to 40"
 file = "gkill.sh"
 old = '''
-  readonly GK_ERR_MISSING_DEPENDENCY=5
+: "${GK_ERR_MISSING_DEPENDENCY:=5}"
 '''
 new = '''
-  readonly GK_ERR_MISSING_DEPENDENCY=40
+: "${GK_ERR_MISSING_DEPENDENCY:=40}"
 '''
 tests = "tests/gkill.bats"
 filter = "GK_ERR_MISSING_DEPENDENCY is 5"
@@ -365,10 +365,10 @@ filter = "GK_ERR_MISSING_DEPENDENCY is 5"
 name = "GK_ERR_FORCE_REQUIRED moves to 50"
 file = "gkill.sh"
 old = '''
-  readonly GK_ERR_FORCE_REQUIRED=6
+: "${GK_ERR_FORCE_REQUIRED:=6}"
 '''
 new = '''
-  readonly GK_ERR_FORCE_REQUIRED=50
+: "${GK_ERR_FORCE_REQUIRED:=50}"
 '''
 tests = "tests/gkill.bats"
 filter = "GK_ERR_FORCE_REQUIRED is 6"

@@ -42,25 +42,16 @@ else
   set -o errexit -o nounset -o pipefail
 fi
 
-# Error codes (readonly; safe for repeated sourcing)
-if [[ -z "${GK_ERR_GENERAL+x}" ]]; then
-  readonly GK_ERR_GENERAL=1
-fi
-if [[ -z "${GK_ERR_USAGE+x}" ]]; then
-  readonly GK_ERR_USAGE=2
-fi
-if [[ -z "${GK_ERR_NO_PROCESS+x}" ]]; then
-  readonly GK_ERR_NO_PROCESS=3
-fi
-if [[ -z "${GK_ERR_PARTIAL_FAILURE+x}" ]]; then
-  readonly GK_ERR_PARTIAL_FAILURE=4
-fi
-if [[ -z "${GK_ERR_MISSING_DEPENDENCY+x}" ]]; then
-  readonly GK_ERR_MISSING_DEPENDENCY=5
-fi
-if [[ -z "${GK_ERR_FORCE_REQUIRED+x}" ]]; then
-  readonly GK_ERR_FORCE_REQUIRED=6
-fi
+# The exit codes are public, so each keeps its number.
+# A shell that sources this file again keeps the values that it has, which are readonly.
+: "${GK_ERR_GENERAL:=1}"
+: "${GK_ERR_USAGE:=2}"
+: "${GK_ERR_NO_PROCESS:=3}"
+: "${GK_ERR_PARTIAL_FAILURE:=4}"
+: "${GK_ERR_MISSING_DEPENDENCY:=5}"
+: "${GK_ERR_FORCE_REQUIRED:=6}"
+readonly GK_ERR_GENERAL GK_ERR_USAGE GK_ERR_NO_PROCESS GK_ERR_PARTIAL_FAILURE \
+  GK_ERR_MISSING_DEPENDENCY GK_ERR_FORCE_REQUIRED
 
 # endregion Constants
 
