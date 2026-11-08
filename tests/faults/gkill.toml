@@ -115,10 +115,10 @@ filter = "a pattern that no process matches"
 name = "without -f, gkill ends the targets"
 file = "gkill.sh"
 old = '''
-  if [[ "${is_force_mode}" == false ]]; then
+  if ((! is_force_mode)); then
 '''
 new = '''
-  if [[ "${is_force_mode}" == never ]]; then
+  if ((is_force_mode < 0)); then
 '''
 tests = "tests/gkill.bats"
 filter = "without -f, gkill lists the targets"
@@ -127,10 +127,10 @@ filter = "without -f, gkill lists the targets"
 name = "-n does not stop the run before the signals"
 file = "gkill.sh"
 old = '''
-  if [[ "${is_dry_run_mode}" == true ]]; then
+  if ((is_dry_run_mode)); then
 '''
 new = '''
-  if [[ "${is_dry_run_mode}" == never ]]; then
+  if ((is_dry_run_mode < 0)); then
 '''
 tests = "tests/gkill.bats"
 filter = "n (with -f )?lists the targets, ends none and succeeds"
@@ -163,11 +163,11 @@ filter = "the asking shell and its parents"
 name = "help prints no usage"
 file = "gkill.sh"
 old = '''
-  if [[ "${is_help_requested}" == true ]]; then
+  if ((is_help_requested)); then
     __gk_usage
 '''
 new = '''
-  if [[ "${is_help_requested}" == true ]]; then
+  if ((is_help_requested)); then
 '''
 tests = "tests/gkill.bats"
 filter = "prints the usage to stdout and succeeds"

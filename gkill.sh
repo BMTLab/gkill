@@ -201,21 +201,21 @@ function __gk_should_color() {
 # so that a pipe gets plain text.
 #
 # Arguments:
-#   1: Should Log (bool) - usually passed from is_verbose.
+#   1: 1 to log, 0 not to; usually is_verbose.
 #   2: Message (string).
 #   3: Color Code (string, optional).
-#   4: No Newline Flag (bool, optional) - if true, uses printf without \n.
+#   4: 1 to leave the newline out, 0 by default.
 #
 # Outputs:
 #   Formatted message to stdout.
 #######################################
 function __gk_log() {
-  local -r should_perform_logging="$1"
+  local -ir should_perform_logging="$1"
   local -r log_message_content="$2"
   local text_color_ansi="${3:-}"
-  local -r should_omit_newline="${4:-false}"
+  local -ir should_omit_newline="${4:-0}"
 
-  if [[ "${should_perform_logging}" == false ]]; then
+  if ((! should_perform_logging)); then
     return 0
   fi
 
@@ -227,7 +227,7 @@ function __gk_log() {
   local -r color_reset='\033[0m'
 
   if [[ -n "${text_color_ansi}" ]]; then
-    if [[ "${should_omit_newline}" == true ]]; then
+    if ((should_omit_newline)); then
       printf '%b%s%b' \
         "${text_color_ansi}" "${log_message_content}" "${color_reset}"
     else
@@ -235,7 +235,7 @@ function __gk_log() {
         "${text_color_ansi}" "${log_message_content}" "${color_reset}"
     fi
   else
-    if [[ "${should_omit_newline}" == true ]]; then
+    if ((should_omit_newline)); then
       printf '%s' "${log_message_content}"
     else
       printf '%s\n' "${log_message_content}"
@@ -594,7 +594,7 @@ function __gk_wait_for_pid_death() {
 #   2: Signal Number (e.g. 15 or 2).
 #   3: Signal Name (e.g. "SIGTERM").
 #   4: Timeout (seconds).
-#   5: Verbose Flag (bool).
+#   5: 1 for verbose output, 0 for none.
 #   6: Color for log (string).
 #
 # Returns:
@@ -606,13 +606,13 @@ function __gk_attempt_signal_step() {
   local -ir signal_number="$2"
   local -r signal_label="$3"
   local -ir step_timeout_seconds="$4"
-  local -r is_verbose_mode="$5"
+  local -ir is_verbose_mode="$5"
   local -r log_color_code="$6"
 
   # 1. Send Signal
   __gk_log "${is_verbose_mode}" \
     "  > Sending ${signal_label}..." \
-    "${log_color_code}" true
+    "${log_color_code}" 1
 
   if ! builtin kill "-${signal_number}" "${target_pid}" 2>/dev/null; then
     # Determine whether the PID still exists to refine the message.
@@ -652,8 +652,8 @@ function __gk_attempt_signal_step() {
 # Arguments:
 #   1: PID.
 #   2: Timeout per signal (seconds).
-#   3: Verbose flag (bool).
-#   4: Dry-run flag (bool).
+#   3: 1 for verbose output, 0 for none.
+#   4: 1 for a dry run, 0 for none.
 #
 # Outputs:
 #   The log of the steps to stdout;
@@ -666,8 +666,8 @@ function __gk_attempt_signal_step() {
 function __gk_kill_single_pid() {
   local -ir pid_to_kill="$1"
   local -ir timeout_per_signal_seconds="$2"
-  local -r is_verbose="$3"
-  local -r is_dry_run="$4"
+  local -ir is_verbose="$3"
+  local -ir is_dry_run="$4"
   local process_name=''
   local process_owner=''
 
@@ -686,31 +686,30 @@ function __gk_kill_single_pid() {
   fi
 
   # Header Log (Always show if verbose or dry-run)
-  local should_log_header=false
+  local -i should_log_header=0
 
-  if [[ "${is_verbose}" == true || "${is_dry_run}" == true ]]; then
-    should_log_header=true
+  if ((is_verbose || is_dry_run)); then
+    should_log_header=1
   fi
 
-  if [[ "${should_log_header}" == true ]]; then
+  if ((should_log_header)); then
     local -r header_message="$(printf \
       'Targeting PID: %b%d%b (%s) [Owner: %s]' \
       "${color_yellow}" "${pid_to_kill}" "${color_reset}" \
       "${process_name}" "${process_owner}")"
-    __gk_log true "${header_message}"
+    __gk_log 1 "${header_message}"
   fi
 
   # If process already died between discovery and handling, treat as success.
   if ! __gk_is_process_listed "${pid_to_kill}"; then
-    if [[ "${is_verbose}" == true ]] \
-      || [[ "${is_dry_run}" == true ]]; then
-      __gk_log true "$(printf '  Not running anymore. Skipping.')"
+    if ((is_verbose || is_dry_run)); then
+      __gk_log 1 "$(printf '  Not running anymore. Skipping.')"
     fi
 
     return 0
   fi
 
-  if [[ "${is_dry_run}" == true ]]; then
+  if ((is_dry_run)); then
     return 0
   fi
 
@@ -730,7 +729,7 @@ function __gk_kill_single_pid() {
 
   # Step 3: SIGKILL (9)
   __gk_log "${is_verbose}" \
-    '  > Sending SIGKILL...' "${color_red}" true
+    '  > Sending SIGKILL...' "${color_red}" 1
 
   # A KILL that fails, as for a PID that is gone or not the user's, shows in the check below.
   builtin kill -9 "${pid_to_kill}" 2>/dev/null || true
@@ -756,15 +755,15 @@ function __gk_kill_single_pid() {
 # Arguments:
 #   1: Name of array with PIDs (nameref).
 #   2: Timeout (int).
-#   3: Verbose flag (bool).
-#   4: Dry run flag (bool).
+#   3: 1 for verbose output, 0 for none.
+#   4: 1 for a dry run, 0 for none.
 #   5: Nameref for failure count output (_failure_count_ref).
 #######################################
 function __gk_process_batch_termination() {
   local -n _terminated_pids_ref=$1
   local -ir timeout_limit="$2"
-  local -r is_verbose="$3"
-  local -r is_dry_run="$4"
+  local -ir is_verbose="$3"
+  local -ir is_dry_run="$4"
   local -n _failure_count_ref=$5
 
   _failure_count_ref=0
@@ -812,10 +811,10 @@ function __gk_parse_arguments() {
 
   # Default values
   _timeout_seconds_ref=5
-  _is_dry_run_ref=false
-  _is_force_mode_ref=false
-  _is_verbose_ref=false
-  _is_help_requested_ref=false
+  _is_dry_run_ref=0
+  _is_force_mode_ref=0
+  _is_verbose_ref=0
+  _is_help_requested_ref=0
 
   local OPTIND=1
   local current_option_flag
@@ -835,16 +834,16 @@ function __gk_parse_arguments() {
         _timeout_seconds_ref="${current_option_argument}"
         ;;
       n)
-        _is_dry_run_ref=true
+        _is_dry_run_ref=1
         ;;
       f)
-        _is_force_mode_ref=true
+        _is_force_mode_ref=1
         ;;
       v)
-        _is_verbose_ref=true
+        _is_verbose_ref=1
         ;;
       h)
-        _is_help_requested_ref=true
+        _is_help_requested_ref=1
 
         return 0
         ;;
@@ -853,7 +852,7 @@ function __gk_parse_arguments() {
           __gk_fail "${GK_ERR_USAGE}" "Invalid option: --${OPTARG}" || return
         fi
 
-        _is_help_requested_ref=true
+        _is_help_requested_ref=1
 
         return 0
         ;;
@@ -894,10 +893,10 @@ function __gk_parse_arguments() {
 #######################################
 function gkill() {
   local -i timeout_duration_seconds=0
-  local is_dry_run_mode=false
-  local is_force_mode=false
-  local is_verbose_mode=false
-  local is_help_requested=false
+  local -i is_dry_run_mode=0
+  local -i is_force_mode=0
+  local -i is_verbose_mode=0
+  local -i is_help_requested=0
   local user_search_query=''
 
   # 1. Parse Arguments
@@ -911,7 +910,7 @@ function gkill() {
     "$@" || return
 
   # 2. Handle Help
-  if [[ "${is_help_requested}" == true ]]; then
+  if ((is_help_requested)); then
     __gk_usage
 
     return 0
@@ -936,7 +935,7 @@ function gkill() {
   # At this point we know there is at least one PID.
 
   # 5. Dry-run: show table and exit
-  if [[ "${is_dry_run_mode}" == true ]]; then
+  if ((is_dry_run_mode)); then
     __gk_show_targets resolved_target_pids_array \
       'DRY-RUN: The following processes match your query:'
 
@@ -945,7 +944,7 @@ function gkill() {
 
   # 6. Without -f, list the targets and stop.
   # gkill never asks, since a script or an agent has no terminal to answer on.
-  if [[ "${is_force_mode}" == false ]]; then
+  if ((! is_force_mode)); then
     __gk_show_targets resolved_target_pids_array \
       'The following processes match your query:'
     __gk_fail "${GK_ERR_FORCE_REQUIRED}" \
@@ -959,7 +958,7 @@ function gkill() {
     resolved_target_pids_array \
     "${timeout_duration_seconds}" \
     "${is_verbose_mode}" \
-    false \
+    0 \
     failed_terminations_count
 
   # 8. Final Report/Exit
