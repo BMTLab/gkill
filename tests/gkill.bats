@@ -325,6 +325,22 @@ bats_test_function --description '-t with an empty value fails with GK_ERR_USAGE
   assert_output_contains "the shell goes on after status ${GK_ERR_USAGE}"
 }
 
+@test "sourced, gkill runs the real ps, pgrep and kill, past functions of those names" {
+  # Arrange: a shell whose functions ps, pgrep and kill do nothing, as a function of the user may,
+  # and a process that writes down TERM and INT, which only the real kill sends.
+  local pid=''
+  local -r shadows='function ps() { return 1; }; function pgrep() { return 1; }; function kill() { return 0; }'
+  start_target pid shadowed TERM INT
+
+  # Act
+  run bash -c "${shadows}"'; source "$1"; gkill -f -t 1 "$2"' bash "${PROGRAM}" "${TEST_MARKER}"
+
+  # Assert
+  assert_success
+  assert_target_log shadowed ready TERM INT
+  assert_process_ended "${pid}"
+}
+
 # endregion Sourcing
 
 # region Error model

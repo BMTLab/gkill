@@ -23,7 +23,7 @@ filter = "gets TERM, then INT, then KILL"
 name = "no KILL after INT"
 file = "gkill.sh"
 old = '''
-  kill -9 "${pid_to_kill}" 2>/dev/null
+  builtin kill -9 "${pid_to_kill}" 2>/dev/null
 '''
 new = '''
   : "${pid_to_kill}"
@@ -372,6 +372,42 @@ new = '''
 '''
 tests = "tests/gkill.bats"
 filter = "GK_ERR_FORCE_REQUIRED is 6"
+
+[[fault]]
+name = "sourced, gkill runs a function ps of the shell"
+file = "gkill.sh"
+old = '''
+  if command ps -p "${pid_to_check}" >/dev/null 2>&1; then
+'''
+new = '''
+  if ps -p "${pid_to_check}" >/dev/null 2>&1; then
+'''
+tests = "tests/gkill.bats"
+filter = "sourced, gkill runs the real ps, pgrep and kill"
+
+[[fault]]
+name = "sourced, gkill runs a function pgrep of the shell"
+file = "gkill.sh"
+old = '''
+  if raw_pgrep_output="$(command pgrep "${pgrep_flags[@]}" "${search_query_string}")"; then
+'''
+new = '''
+  if raw_pgrep_output="$(pgrep "${pgrep_flags[@]}" "${search_query_string}")"; then
+'''
+tests = "tests/gkill.bats"
+filter = "sourced, gkill runs the real ps, pgrep and kill"
+
+[[fault]]
+name = "sourced, gkill runs a function kill of the shell"
+file = "gkill.sh"
+old = '''
+  if ! builtin kill "-${signal_number}" "${target_pid}" 2>/dev/null; then
+'''
+new = '''
+  if ! kill "-${signal_number}" "${target_pid}" 2>/dev/null; then
+'''
+tests = "tests/gkill.bats"
+filter = "sourced, gkill runs the real ps, pgrep and kill"
 
 [[fault]]
 name = "the value of -t is lost"
