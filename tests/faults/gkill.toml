@@ -95,14 +95,14 @@ filter = "a pattern ends every process"
 name = "a pattern that matches nothing counts as found"
 file = "gkill.sh"
 old = '''
-  if [[ "${#_resolved_pids_ref[@]}" -gt 0 ]]; then
+  if ((${#_resolved_pids_ref[@]} > 0)); then
     return 0
   fi
 
   return 1
 '''
 new = '''
-  if [[ "${#_resolved_pids_ref[@]}" -gt 0 ]]; then
+  if ((${#_resolved_pids_ref[@]} > 0)); then
     return 0
   fi
 
@@ -217,7 +217,7 @@ filter = "with (a word|a fraction|an empty value) fails"
 name = "a call without a PID or a pattern goes on"
 file = "gkill.sh"
 old = '''
-  if [[ "$#" -eq 0 ]]; then
+  if (($# == 0)); then
     __gk_fail "${GK_ERR_USAGE}" 'No PID or process name specified.' || return
   fi
 '''

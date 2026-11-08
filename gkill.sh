@@ -365,7 +365,7 @@ function __gk_build_pgrep_flags() {
   _pgrep_flags_ref=('-f') # Match full command line
 
   # If NOT root, restrict search to current user's UID
-  if [[ "${EUID}" -ne 0 ]]; then
+  if ((EUID != 0)); then
     _pgrep_flags_ref+=('-u' "${EUID}")
   fi
 }
@@ -390,7 +390,9 @@ function __gk_should_skip_pid() {
   local ancestor_pid
 
   for ancestor_pid in "${_skipped_pids_ref[@]}"; do
-    if [[ "${candidate_pid}" -eq "${ancestor_pid}" ]]; then
+    # ps and pgrep print each PID in one decimal form, so equal text is the same PID,
+    # where (( )) would read a PID from outside with a leading zero as octal.
+    if [[ "${candidate_pid}" == "${ancestor_pid}" ]]; then
       return 0
     fi
   done
@@ -474,7 +476,7 @@ function __gk_resolve_pids() {
     done <<<"${raw_pgrep_output}"
   fi
 
-  if [[ "${#_resolved_pids_ref[@]}" -gt 0 ]]; then
+  if ((${#_resolved_pids_ref[@]} > 0)); then
     return 0
   fi
 
@@ -867,7 +869,7 @@ function __gk_parse_arguments() {
 
   shift $((OPTIND - 1))
 
-  if [[ "$#" -eq 0 ]]; then
+  if (($# == 0)); then
     __gk_fail "${GK_ERR_USAGE}" 'No PID or process name specified.' || return
   fi
 
@@ -962,7 +964,7 @@ function gkill() {
     failed_terminations_count
 
   # 8. Final Report/Exit
-  if [[ "${failed_terminations_count}" -gt 0 ]]; then
+  if ((failed_terminations_count > 0)); then
     local -r final_error_message="$(printf \
       'Failed to terminate %d/%d processes.' \
       "${failed_terminations_count}" "${total_processes_count}")"
