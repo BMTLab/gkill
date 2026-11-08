@@ -1,29 +1,27 @@
 # .rumdl.toml
 #
 # The Markdown rules of the repository, read by rumdl (https://rumdl.dev)
-# in `make lint-md`, in the hook of Claude Code that lints what an agent writes,
-# and in editors that know it.
-# They copy the profile of the maintainer, ~/.config/rumdl/rumdl.toml:
-# the rules keep markdownlint's numbers and defaults, with these changes.
+# in `make lint-md` and in the editors that know it.
+# The rules keep the numbers and the defaults of markdownlint, with these changes.
 
 [global]
-# Every rule comes on, the opt-in ones too, as code.md asks:
+# Every rule comes on, the opt-in ones too:
 # ALL names every rule of the rumdl that runs, so a newer rumdl brings its new rules in.
 extend-enable = ["ALL"]
 # Three rules stay off. MD063 checks the case of a heading, but it lowers
 # a proper name, such as Claude Code or English, and raises the name of a tool,
-# such as marksman, so markdown.md holds sentence case by review.
+# such as marksman, so a review holds the headings to sentence case.
 # MD072 sorts the keys of frontmatter, where the docs of Claude Code
 # put name and description first.
 # MD085 flags a paragraph line that starts with spaces,
-# but a record of docs.md goes on with a line indented by two spaces.
+# where a value that goes on over lines is indented by two spaces.
 extend-disable = ["MD063", "MD072", "MD085"]
 # [code-block-tools] keeps its default, enabled = false: it runs a linter on each code block,
-# and the blocks of the rules are short fragments, not programs.
+# and the blocks of these docs are short fragments, not programs.
 
 # MD088 would put a hyphen where the dash was,
 # and a hyphen between spaces is a dash too:
-# the sentence takes a comma, a colon or a full stop instead (writing.md).
+# the sentence takes a comma, a colon or a full stop instead.
 # rumdl fixes all of MD088 or none of it, so a curly quote is changed by hand too.
 unfixable = ["MD088"]
 # A file takes milliseconds, so a cache would only leave
@@ -31,7 +29,7 @@ unfixable = ["MD088"]
 cache = false
 
 [MD004]
-# A list takes `-`, as every file of the user does (markdown.md).
+# A list takes `-` in every file, so each one reads the same.
 style = "dash"
 
 [MD009]
@@ -39,11 +37,11 @@ style = "dash"
 # two trailing spaces make one too, but nobody sees them.
 br-spaces = 0
 # strict also flags the spaces at the end of a line in a code block,
-# which file-format.md forbids too.
+# where no line ends with a space either.
 strict = true
 
 [MD013]
-# Lines break where a reader pauses (writing.md), with no fixed length,
+# Lines break where a reader pauses, with no fixed length,
 # so the limit only catches a paragraph left on one line.
 # stern flags every long line that a break would help,
 # and lets a lone URL run on; code blocks and tables may run longer.
@@ -53,13 +51,13 @@ stern = true
 
 [MD033]
 # A README may fold long sections, name keys,
-# and give an image in a light and a dark version, as markdown.md says;
+# and give an image in a light and a dark version;
 # <b> and <code> mark up a <summary>, where Markdown does not render.
 # Nothing else needs HTML: a title is a plain #, never centered.
 allowed-elements = ["b", "code", "details", "img", "kbd", "picture", "source", "summary"]
 
 [MD050]
-# Bold takes `**`, as every file of the user does.
+# Bold takes `**` in every file, so each one reads the same.
 style = "asterisk"
 
 [MD060]
@@ -69,11 +67,11 @@ style = "aligned"
 
 [MD073]
 # The list of Contents names the sections of a doc,
-# the headings of level 2, as docs.md says.
+# the headings of level 2.
 max-level = 2
 
 [MD080]
-# A CHANGELOG follows Keep a Changelog (markdown.md),
+# A CHANGELOG follows Keep a Changelog,
 # which repeats ### Added and ### Changed under each release.
 levels = [1, 2]
 
@@ -82,14 +80,14 @@ levels = [1, 2]
 allow-parent-headings = true
 
 [MD088]
-# writing.md forbids the em dash, the en dash and the curly quotes.
+# The docs take no em dash, no en dash and no curly quote.
 # MD088 leaves the guillemets alone, as real quotes of some languages,
-# and MD061 cannot match a sign, so writing.md alone keeps them out.
+# and MD061 cannot match a sign, so a review keeps them out.
 normalize-dashes = true
 normalize-quotes = true
 
 [MD093]
-# A literal in a heading goes into a code span, as markdown.md asks of each literal.
+# A literal in a heading goes into a code span, as each literal does.
 code = false
 
 [per-file-ignores]

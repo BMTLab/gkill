@@ -48,7 +48,7 @@ readonly GK_VERSION
 : "${GK_ERR_PARTIAL_FAILURE:=4}"
 : "${GK_ERR_MISSING_DEPENDENCY:=5}"
 : "${GK_ERR_FORCE_REQUIRED:=6}"
-# A bug: 70, as bash.md gives it to a tool whose codes are public.
+# A bug: 70, which stays apart from the public codes.
 : "${GK_ERR_INTERNAL:=70}"
 readonly GK_ERR_GENERAL GK_ERR_USAGE GK_ERR_NO_PROCESS GK_ERR_PARTIAL_FAILURE \
   GK_ERR_MISSING_DEPENDENCY GK_ERR_FORCE_REQUIRED GK_ERR_INTERNAL

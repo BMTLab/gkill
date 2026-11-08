@@ -11,7 +11,7 @@ description: >-
 
 # Ending processes
 
-`gkill` is on PATH, from ScriptsLib/gkill, and `gkill --help` explains it.
+`gkill` is on PATH, as `make install` of its repository links it, and `gkill --help` explains it.
 
 Never `pkill -f`, `killall` or `kill $(pgrep -f ...)`.
 The shell of an agent runs each command as `bash -c '...'`,
@@ -61,7 +61,7 @@ and a PID of one of them ends with 2.
   `ss -ltnpH 'sport = :8080'` names the PID after `pid=`.
 - Without root, gkill sees only the processes of the user.
   `sudo "$(command -v gkill)" -f PATTERN` sees every process: sudo does not search
-  `~/.local/bin`, and the skill `using-sudo` says how sudo asks the user.
+  `~/.local/bin`.
 - gkill ends the processes that match, not their children:
   `npm run dev` starts node, which a pattern of npm leaves running,
   so list the pattern of the child, such as `'vite'`, too.

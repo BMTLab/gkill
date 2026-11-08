@@ -85,8 +85,8 @@ repos:
         args: [--multiline]
         stages: [commit-msg]
 
-      # The dashes and the quotes that writing.md forbids stay out of messages
-      # as they stay out of files: the en and em dash, the curly single and double quotes,
+      # The dashes and the quotes that no file of the repository takes stay out of messages
+      # too: the en and em dash, the curly single and double quotes,
       # the low quote and the guillemets. pygrep matches bytes, so the pattern
       # spells them in UTF-8; comment lines start with #, and git drops them.
       - id: message-without-dashes-or-curly-quotes

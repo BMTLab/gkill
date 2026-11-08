@@ -1,7 +1,6 @@
 # .shellcheckrc
 #
-# The checks of ShellCheck for gkill.sh, as ~/.config/shellcheckrc of the maintainer has them,
-# so that `make lint`, the editors and the hook of Claude Code read the same rules.
+# The checks of ShellCheck for gkill.sh, so that `make lint` and the editors read the same rules.
 # ShellCheck reads only the nearest .shellcheckrc:
 # tests/.shellcheckrc repeats these checks with the exceptions of the tests.
 
@@ -11,6 +10,6 @@ source-path=SCRIPTDIR
 # Every optional check, so that a new version of ShellCheck brings its new ones in.
 enable=all
 # check-set-e-suppressed (SC2310) flags each function in an if or before ||,
-# where errexit is off. The error model of bash.md puts the fail helper
+# where errexit is off. The error model of gkill.sh puts the fail helper
 # and a yes-or-no function there on purpose, and each handles its own failures.
 disable=SC2310
