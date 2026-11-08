@@ -43,6 +43,7 @@ and this project adheres to [Semantic Versioning][semver].
 ### Added
 
 - `--help`, as `-h`.
+- `--version`, which prints `gkill` and the version that the card of `gkill.sh` names.
 - The reason of a process that outlives KILL, on stderr:
   a zombie and the parent that has not reaped it, a process that the user may not signal,
   or the state of the process.

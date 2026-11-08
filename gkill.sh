@@ -2,7 +2,7 @@
 
 # End processes by PID or by a pattern of their command line, with TERM, then INT, then KILL.
 #
-# Usage: gkill [-f] [-n] [-v] [-t SECONDS] [--] PID|PATTERN, or gkill --help;
+# Usage: gkill [-f] [-n] [-v] [-t SECONDS] [--] PID|PATTERN, gkill --help or gkill --version;
 #   a shell may also source this file for the function gkill.
 # Effects: with -f, sends TERM, INT and KILL to each process that matches,
 #   apart from gkill itself and its parents, and waits for each to end;
@@ -35,6 +35,10 @@
 # Version: 1.0.0
 
 # region Constants
+
+# The version of the last release, as the card names it: a test holds the two together.
+: "${GK_VERSION:=1.0.0}"
+readonly GK_VERSION
 
 # The exit codes are public, so each keeps its number.
 # A shell that sources this file again keeps the values that it has, which are readonly.
@@ -82,6 +86,7 @@ Options:
   -v          Report each signal on stderr, and print whole command lines.
   -t SECONDS  Wait up to this long after TERM and after INT (default: 5).
   -h, --help  Print this help.
+  --version   Print the name and the version of gkill.
 
 PID or PATTERN:
   A PID that runs names that process. Anything else is an extended regular
@@ -759,7 +764,7 @@ function __gk_end_processes() {
 #
 # Arguments:
 #   1: The name of the map, which gets the keys timeout, dry_run, force,
-#      verbose and help, 1 or 0 but the timeout, and query.
+#      verbose, help and version, 1 or 0 but the timeout, and query.
 #   2...: Command line arguments ("$@").
 #
 # Outputs:
@@ -777,12 +782,18 @@ function __gk_parse_arguments() {
   _parsed_options_ref['force']=0
   _parsed_options_ref['verbose']=0
   _parsed_options_ref['help']=0
+  _parsed_options_ref['version']=0
   _parsed_options_ref['query']=''
 
   while (($# > 0)); do
     case "$1" in
       -h | --help)
         _parsed_options_ref['help']=1
+
+        return 0
+        ;;
+      --version)
+        _parsed_options_ref['version']=1
 
         return 0
         ;;
@@ -874,6 +885,12 @@ function gkill() {
 
   if ((options['help'])); then
     __gk_usage
+
+    return 0
+  fi
+
+  if ((options['version'])); then
+    printf 'gkill %s\n' "${GK_VERSION}"
 
     return 0
   fi

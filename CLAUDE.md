@@ -49,6 +49,9 @@ make hooks    # install the git hooks, once per clone
   and 70 is the code of a bug, and of a failure of pgrep itself.
   A new code takes a number of its own, and stands in the card, `--help`, the README
   and the test that pins the numbers.
+- The card names the version of the last release in `# Version:`, and `GK_VERSION` holds it too,
+  as the test of `--version` checks: both move only with a release,
+  together with its section of the CHANGELOG, and the changes before it stay under `[Unreleased]`.
 - The options keep the forms that getopts gave them in 1.0.0:
   bundles such as `-fv`, and `-t5` beside `-t 5`.
   gkill takes one PID or one pattern, and a word after it ends with the usage error:

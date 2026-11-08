@@ -268,6 +268,32 @@ bats_test_function --description '-n with -f lists the targets, ends none and su
   assert_stderr_empty
 }
 
+@test "--version prints the name and the version of the card" {
+  # Arrange: the card of gkill.sh names its version on a line of its own.
+  local -r card_pattern=$'\n# Version: ([^\n]+)'
+  local card=''
+  local version=''
+
+  card="$(<"${PROGRAM}")"
+
+  if [[ ! "${card}" =~ ${card_pattern} ]]; then
+    fail_with_report 'the card of gkill.sh names no version'
+  fi
+
+  version="${BASH_REMATCH[1]}"
+
+  # Act
+  run --separate-stderr "${PROGRAM}" --version
+
+  # Assert
+  assert_success
+  # The output comes from GK_VERSION, so this also holds the constant to the card.
+  if [[ "${output}" != "gkill ${version}" ]]; then
+    fail_with_report "expected: gkill ${version}"
+  fi
+  assert_stderr_empty
+}
+
 #######################################
 # Check that an option that gkill does not have fails with GK_ERR_USAGE and names it.
 #

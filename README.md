@@ -38,13 +38,14 @@ source /path/to/gkill/gkill.sh
 gkill [-f] [-n] [-v] [-t SECONDS] [--] PID|PATTERN
 ```
 
-| Option         | What it does                                                 |
-| -------------- | ------------------------------------------------------------ |
-| `-f`           | End the processes that match.                                |
-| `-n`           | List them and end none, even with `-f`.                      |
-| `-v`           | Report each signal on stderr, and print whole command lines. |
-| `-t SECONDS`   | Wait up to this long after TERM and after INT; 5 by default. |
-| `-h`, `--help` | Print the usage.                                             |
+| Option         | What it does                                                       |
+| -------------- | ------------------------------------------------------------------ |
+| `-f`           | End the processes that match.                                      |
+| `-n`           | List them and end none, even with `-f`.                            |
+| `-v`           | Report each signal on stderr, and print whole command lines.       |
+| `-t SECONDS`   | Wait up to this long after TERM and after INT; 5 by default.       |
+| `-h`, `--help` | Print the usage.                                                   |
+| `--version`    | Print `gkill` and its version, as the card of `gkill.sh` names it. |
 
 Without `-f`, gkill lists the processes that match, ends none, and exits with 6:
 

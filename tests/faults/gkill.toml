@@ -651,3 +651,27 @@ new = '''
 '''
 tests = "tests/gkill.bats"
 filter = "a word after the PID or the pattern"
+
+[[fault]]
+name = "--version prints a version that the card does not name"
+file = "gkill.sh"
+old = '''
+    printf 'gkill %s\n' "${GK_VERSION}"
+'''
+new = '''
+    printf 'gkill %s\n' "${GK_VERSION%.*}"
+'''
+tests = "tests/gkill.bats"
+filter = "prints the name and the version of the card"
+
+[[fault]]
+name = "--version is an unknown option"
+file = "gkill.sh"
+old = '''
+      --version)
+'''
+new = '''
+      --versions)
+'''
+tests = "tests/gkill.bats"
+filter = "prints the name and the version of the card"
