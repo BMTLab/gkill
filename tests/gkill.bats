@@ -354,6 +354,17 @@ bats_test_function --description 'the value of -t in the next word leaves the PI
 bats_test_function --description 'the value of -t at the end of a bundle leaves the PID the operand' \
   -- a_timeout_takes_its_value_and_leaves_the_operand -nt7
 
+@test "a pattern that pgrep cannot read fails with GK_ERR_USAGE" {
+  # Arrange: an open bracket is no extended regular expression.
+
+  # Act
+  run --separate-stderr "${PROGRAM}" -n '['
+
+  # Assert
+  assert_failure "${GK_ERR_USAGE}"
+  assert_stderr_contains 'gkill: pgrep cannot read the pattern: ['
+}
+
 @test "a call without a PID or a pattern fails with GK_ERR_USAGE" {
   # Arrange: the call names no PID and no pattern.
 
@@ -548,6 +559,18 @@ bats_test_function --description 'the value of -t at the end of a bundle leaves 
   # Assert
   assert_failure "${GK_ERR_PARTIAL_FAILURE}"
   assert_stderr_contains "gkill: PID ${zombie_pid} is a zombie"
+}
+
+@test "a pgrep that fails itself ends the run with GK_ERR_INTERNAL" {
+  # Arrange: a pgrep first on PATH that ends with 3, as pgrep does on a failure of its own.
+  put_fake exit-status "${FAKE_BIN}/pgrep"
+
+  # Act
+  run --separate-stderr env FAKE_EXIT_STATUS=3 "${PROGRAM}" -n "${TEST_MARKER}"
+
+  # Assert
+  assert_failure "${GK_ERR_INTERNAL}"
+  assert_stderr_contains 'gkill: pgrep failed with status 3'
 }
 
 @test "a missing pgrep fails with GK_ERR_MISSING_DEPENDENCY" {

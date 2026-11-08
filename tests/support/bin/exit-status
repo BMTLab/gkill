@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+
+# Stand in for a program that fails: print nothing, and exit with the status that a test sets.
+#
+# A test puts it in the place of a program, such as pgrep, to reach the code
+# that handles a failure which the real program shows only now and then.
+
+set -o errexit -o nounset -o pipefail
+
+#######################################
+# Exit with the status of FAKE_EXIT_STATUS, 1 by default.
+#
+# Arguments:
+#   $@: The arguments of the program that it stands in for, which it ignores.
+#
+# Globals:
+#   FAKE_EXIT_STATUS: The status, set by the test.
+#######################################
+function main() {
+  exit "${FAKE_EXIT_STATUS:-1}"
+}
+
+main "$@"
+
+### End

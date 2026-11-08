@@ -81,10 +81,10 @@ filter = "a PID ends that process and no other"
 name = "a pattern keeps only its last match"
 file = "gkill.sh"
 old = '''
-      _resolved_pids_ref+=("${current_pid_item}")
+    _resolved_pids_ref+=("${current_pid_item}")
 '''
 new = '''
-      _resolved_pids_ref=("${current_pid_item}")
+    _resolved_pids_ref=("${current_pid_item}")
 '''
 tests = "tests/gkill.bats"
 filter = "a pattern ends every process"
@@ -93,18 +93,10 @@ filter = "a pattern ends every process"
 name = "a pattern that matches nothing counts as found"
 file = "gkill.sh"
 old = '''
-  if ((${#_resolved_pids_ref[@]} > 0)); then
-    return 0
-  fi
-
-  return 1
+  if ((${#pids[@]} == 0)); then
 '''
 new = '''
-  if ((${#_resolved_pids_ref[@]} > 0)); then
-    return 0
-  fi
-
-  return 0
+  if ((${#pids[@]} < 0)); then
 '''
 tests = "tests/gkill.bats"
 filter = "a pattern that no process matches"
@@ -137,10 +129,10 @@ filter = "n (with -f )?lists the targets, ends none and succeeds"
 name = "gkill skips none of its parents"
 file = "gkill.sh"
 old = '''
-      if __gk_should_skip_pid "${current_pid_item}" "${ancestor_pids_array[@]}"; then
+    if __gk_should_skip_pid "${current_pid_item}" "${ancestor_pids_array[@]}"; then
 '''
 new = '''
-      if false; then
+    if false; then
 '''
 tests = "tests/gkill.bats"
 filter = "the asking shell and its parents"
@@ -384,10 +376,10 @@ filter = "sourced, gkill runs the real ps, pgrep and kill"
 name = "sourced, gkill runs a function pgrep of the shell"
 file = "gkill.sh"
 old = '''
-  if raw_pgrep_output="$(printf '%s\n' "${BASHPID}" && command pgrep "${pgrep_flags[@]}" -- "${search_query_string}")"; then
+  raw_pgrep_output="$(printf '%s\n' "${BASHPID}" && command pgrep "${pgrep_flags[@]}" -- "${search_query_string}")" \
 '''
 new = '''
-  if raw_pgrep_output="$(printf '%s\n' "${BASHPID}" && pgrep "${pgrep_flags[@]}" -- "${search_query_string}")"; then
+  raw_pgrep_output="$(printf '%s\n' "${BASHPID}" && pgrep "${pgrep_flags[@]}" -- "${search_query_string}")" \
 '''
 tests = "tests/gkill.bats"
 filter = "sourced, gkill runs the real ps, pgrep and kill"
@@ -408,7 +400,7 @@ filter = "sourced, gkill runs the real ps, pgrep and kill"
 name = "the subshell that runs pgrep counts as a target"
 file = "gkill.sh"
 old = '''
-    ancestor_pids_array+=("${raw_pgrep_output%%$'\n'*}")
+  ancestor_pids_array+=("${raw_pgrep_output%%$'\n'*}")
 '''
 new = '''
 '''
@@ -481,10 +473,10 @@ filter = "t with a leading zero takes its seconds as decimal"
 name = "a pattern that starts with a dash reaches pgrep as options"
 file = "gkill.sh"
 old = '''
-command pgrep "${pgrep_flags[@]}" -- "${search_query_string}")"; then
+command pgrep "${pgrep_flags[@]}" -- "${search_query_string}")" \
 '''
 new = '''
-command pgrep "${pgrep_flags[@]}" "${search_query_string}")"; then
+command pgrep "${pgrep_flags[@]}" "${search_query_string}")" \
 '''
 tests = "tests/gkill.bats"
 filter = "a pattern that starts with a dash"
@@ -623,3 +615,27 @@ new = '''
 '''
 tests = "tests/gkill.bats"
 filter = "sourced and run in a subshell"
+
+[[fault]]
+name = "a pattern that pgrep cannot read fails as a failure of pgrep"
+file = "gkill.sh"
+old = '''
+  if ((pgrep_status == 2)); then
+'''
+new = '''
+  if ((pgrep_status == 9)); then
+'''
+tests = "tests/gkill.bats"
+filter = "a pattern that pgrep cannot read"
+
+[[fault]]
+name = "a pgrep that fails itself counts as no match"
+file = "gkill.sh"
+old = '''
+  if ((pgrep_status != 0)); then
+'''
+new = '''
+  if ((pgrep_status > 9)); then
+'''
+tests = "tests/gkill.bats"
+filter = "a pgrep that fails itself"

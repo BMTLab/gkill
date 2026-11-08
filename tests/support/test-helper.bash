@@ -81,6 +81,30 @@ function sandbox_teardown() {
   stop_targets
 }
 
+#######################################
+# Put a stand-in of support/bin at a path, under the name of the program it stands in for.
+#
+# Arguments:
+#   1: The stand-in, such as exit-status.
+#   2: Its path, such as ${FAKE_BIN}/pgrep.
+#
+# Returns:
+#   1 when the arguments are wrong.
+#######################################
+function put_fake() {
+  if (($# != 2)); then
+    printf 'put_fake: needs a stand-in and a path, not %d arguments\n' "$#" >&2
+
+    return 1
+  fi
+
+  local -r fake="$1"
+  local -r path="$2"
+
+  mkdir -p -- "${path%/*}"
+  cp -- "${SUPPORT_DIRECTORY}/bin/${fake}" "${path}"
+}
+
 # endregion Sandbox
 
 # region Program under test

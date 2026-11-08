@@ -106,12 +106,14 @@ Settings:
 Exit codes:
   0   success: the processes ended, or -n listed them
   1   GK_ERR_GENERAL: no longer returned; a bug ends with 70
-  2   GK_ERR_USAGE: a wrong option or timeout, or a missing or empty PID or pattern
+  2   GK_ERR_USAGE: a wrong option, timeout or pattern, or a missing or empty PID
+      or pattern
   3   GK_ERR_NO_PROCESS: no process matches
   4   GK_ERR_PARTIAL_FAILURE: a process is still alive after KILL
   5   GK_ERR_MISSING_DEPENDENCY: pgrep is missing
   6   GK_ERR_FORCE_REQUIRED: processes match, and none ended without -f
-  70  GK_ERR_INTERNAL: a bug in gkill; its message names the line
+  70  GK_ERR_INTERNAL: a bug in gkill, whose message names the line,
+      or a failure of pgrep itself
 EOF
 }
 
@@ -454,11 +456,11 @@ function __gk_should_skip_pid() {
 #
 # Arguments:
 #   1: Query string (PID or Name).
-#   2: Output nameref array for PIDs (_resolved_pids_ref).
+#   2: Output nameref array for PIDs (_resolved_pids_ref), empty where none matches.
 #
 # Returns:
-#   0: PIDs found.
-#   1: No PIDs found.
+#   0, GK_ERR_USAGE where pgrep cannot read the pattern,
+#   or GK_ERR_INTERNAL where pgrep fails otherwise.
 #######################################
 function __gk_resolve_pids() {
   local -r search_query_string="$1"
@@ -468,7 +470,7 @@ function __gk_resolve_pids() {
 
   # Guard against empty pattern matching everything
   if [[ -z "${search_query_string}" ]]; then
-    return 1
+    return 0
   fi
 
   # Precompute ancestor PIDs so we never target our own invocation chain.
@@ -498,32 +500,44 @@ function __gk_resolve_pids() {
   __gk_build_pgrep_flags pgrep_flags
 
   local raw_pgrep_output
+  local -i pgrep_status=0
 
   # pgrep runs in the subshell of $(...), whose command line is that of gkill, the pattern too.
   # The ERR trap of the guard keeps that subshell beside pgrep, which then matches it,
   # so the subshell names itself on the first line, and the loop leaves it out with the parents.
   # -- ends the options of pgrep, so a pattern such as --port 5173 is no option of its own.
-  if raw_pgrep_output="$(printf '%s\n' "${BASHPID}" && command pgrep "${pgrep_flags[@]}" -- "${search_query_string}")"; then
-    local current_pid_item
+  raw_pgrep_output="$(printf '%s\n' "${BASHPID}" && command pgrep "${pgrep_flags[@]}" -- "${search_query_string}")" \
+    || pgrep_status=$?
 
-    ancestor_pids_array+=("${raw_pgrep_output%%$'\n'*}")
-
-    # Split by newlines
-    while IFS= read -r current_pid_item; do
-      # Skip self / ancestor processes (sudo, shells, etc.)
-      if __gk_should_skip_pid "${current_pid_item}" "${ancestor_pids_array[@]}"; then
-        continue
-      fi
-
-      _resolved_pids_ref+=("${current_pid_item}")
-    done <<<"${raw_pgrep_output}"
-  fi
-
-  if ((${#_resolved_pids_ref[@]} > 0)); then
+  # pgrep ends with 1 where no process matches, with 2 where it cannot read the pattern,
+  # and with 3 where it fails itself.
+  if ((pgrep_status == 1)); then
     return 0
   fi
 
-  return 1
+  if ((pgrep_status == 2)); then
+    __gk_fail "${GK_ERR_USAGE}" "pgrep cannot read the pattern: ${search_query_string}" \
+      'put a backslash before a special character, as \[ for [' || return
+  fi
+
+  if ((pgrep_status != 0)); then
+    __gk_fail "${GK_ERR_INTERNAL}" "pgrep failed with status ${pgrep_status}" \
+      'pgrep may say why above: fix that, then run gkill again' || return
+  fi
+
+  local current_pid_item
+
+  ancestor_pids_array+=("${raw_pgrep_output%%$'\n'*}")
+
+  # Split by newlines
+  while IFS= read -r current_pid_item; do
+    # Skip self / ancestor processes (sudo, shells, etc.)
+    if __gk_should_skip_pid "${current_pid_item}" "${ancestor_pids_array[@]}"; then
+      continue
+    fi
+
+    _resolved_pids_ref+=("${current_pid_item}")
+  done <<<"${raw_pgrep_output}"
 }
 
 #######################################
@@ -856,7 +870,7 @@ function __gk_parse_arguments() {
 #
 # Returns:
 #   0, or a code of the fail helper: GK_ERR_USAGE, GK_ERR_NO_PROCESS, GK_ERR_PARTIAL_FAILURE,
-#   GK_ERR_MISSING_DEPENDENCY or GK_ERR_FORCE_REQUIRED.
+#   GK_ERR_MISSING_DEPENDENCY, GK_ERR_FORCE_REQUIRED, or GK_ERR_INTERNAL where pgrep fails.
 #######################################
 function gkill() {
   local -A options=()
@@ -877,7 +891,9 @@ function gkill() {
     __gk_fail "${GK_ERR_MISSING_DEPENDENCY}" 'pgrep is missing: install procps' || return
   fi
 
-  if ! __gk_resolve_pids "${options['query']}" pids; then
+  __gk_resolve_pids "${options['query']}" pids || return
+
+  if ((${#pids[@]} == 0)); then
     __gk_fail "${GK_ERR_NO_PROCESS}" "no process matches: ${options['query']}" \
       'it has ended already, or the pattern misses it: try a wider one without -f' || return
   fi
