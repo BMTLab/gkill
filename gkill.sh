@@ -100,7 +100,7 @@ fi
 #   Usage text to stdout.
 #######################################
 function __gk_usage() {
-  cat << 'EOF'
+  cat <<'EOF'
 gkill - terminate processes with graceful signal escalation
 
 Usage:
@@ -246,7 +246,7 @@ function __gk_log() {
 function __gk_process_exists() {
   local -ir pid_to_check="$1"
 
-  if ps -p "$pid_to_check" > /dev/null 2>&1; then
+  if ps -p "$pid_to_check" >/dev/null 2>&1; then
     return 0
   fi
 
@@ -275,7 +275,7 @@ function __gk_collect_ancestor_pids() {
   while [[ -n $current_pid ]]; do
     _ancestors_array+=("$current_pid")
 
-    if ! parent_pid=$(ps -o ppid= -p "$current_pid" 2> /dev/null); then
+    if ! parent_pid=$(ps -o ppid= -p "$current_pid" 2>/dev/null); then
       break
     fi
 
@@ -410,7 +410,7 @@ function __gk_resolve_pids() {
       fi
 
       _resolved_pids_array+=("$current_pid_item")
-    done <<< "$raw_pgrep_output"
+    done <<<"$raw_pgrep_output"
   fi
 
   if [[ ${#_resolved_pids_array[@]} -gt 0 ]]; then
@@ -434,7 +434,7 @@ function __gk_get_process_name() {
   local process_comm_name=''
 
   # ps -p <pid> -o comm= outputs just the command name without headers
-  if process_comm_name=$(ps -p "$pid_to_lookup" -o comm= 2> /dev/null); then
+  if process_comm_name=$(ps -p "$pid_to_lookup" -o comm= 2>/dev/null); then
     printf '%s' "$process_comm_name"
   else
     printf 'unknown'
@@ -455,7 +455,7 @@ function __gk_get_process_owner() {
   local process_owner_name=''
 
   # ps -p <pid> -o user= outputs the effective username
-  if process_owner_name=$(ps -p "$pid_to_lookup" -o user= 2> /dev/null); then
+  if process_owner_name=$(ps -p "$pid_to_lookup" -o user= 2>/dev/null); then
     printf '%s' "$process_owner_name"
   else
     printf 'unknown'
@@ -476,7 +476,7 @@ function __gk_get_process_cmdline() {
   local process_cmdline=''
 
   # ps -p <pid> -o args= outputs the full command line without headers
-  if process_cmdline=$(ps -p "$pid_to_lookup" -o args= 2> /dev/null); then
+  if process_cmdline=$(ps -p "$pid_to_lookup" -o args= 2>/dev/null); then
     printf '%s' "$process_cmdline"
   else
     printf 'unknown'
@@ -549,7 +549,7 @@ function __gk_attempt_signal_step() {
     "  > Sending ${signal_label}..." \
     "$log_color_code" true
 
-  if ! kill "-${signal_number}" "$target_pid" 2> /dev/null; then
+  if ! kill "-${signal_number}" "$target_pid" 2>/dev/null; then
     # Determine whether the PID still exists to refine the message.
     local reason_msg='Permission denied or PID gone'
     if __gk_process_exists "$target_pid"; then
@@ -665,7 +665,7 @@ function __gk_kill_single_pid() {
   __gk_log "$enable_verbose_logging" \
     '  > Sending SIGKILL...' "$color_red" true
 
-  kill -9 "$pid_to_kill" 2> /dev/null
+  kill -9 "$pid_to_kill" 2>/dev/null
   sleep 0.5 # Kernel cleanup time
 
   if ! __gk_process_exists "$pid_to_kill"; then
@@ -891,7 +891,7 @@ function gkill() {
   fi
 
   # 3. Dependency Check (pgrep is critical)
-  if ! command -v pgrep > /dev/null 2>&1; then
+  if ! command -v pgrep >/dev/null 2>&1; then
     __gk_error 'Required utility "pgrep" is not installed.' \
       "$GK_ERR_MISSING_DEPENDENCY" \
       || return "$?"

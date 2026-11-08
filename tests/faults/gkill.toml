@@ -23,7 +23,7 @@ filter = "gets TERM, then INT, then KILL"
 name = "no KILL after INT"
 file = "gkill.sh"
 old = '''
-  kill -9 "$pid_to_kill" 2> /dev/null
+  kill -9 "$pid_to_kill" 2>/dev/null
 '''
 new = '''
   : "$pid_to_kill"
@@ -293,7 +293,7 @@ filter = "a process that outlives KILL"
 name = "a missing pgrep goes unnoticed"
 file = "gkill.sh"
 old = '''
-  if ! command -v pgrep > /dev/null 2>&1; then
+  if ! command -v pgrep >/dev/null 2>&1; then
 '''
 new = '''
   if false; then
