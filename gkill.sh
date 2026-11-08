@@ -247,15 +247,15 @@ function __gk_log() {
 # Show the table of targets under a header line.
 #
 # Arguments:
-#   1: Nameref array of PIDs.
-#   2: Header line, such as the DRY-RUN one.
+#   1: Header line, such as the DRY-RUN one.
+#   2...: The PIDs.
 #
 # Outputs:
 #   The header and the table to stdout.
 #######################################
 function __gk_show_targets() {
-  local -n _shown_pids_ref=$1
-  local -r header_line="$2"
+  local -r header_line="$1"
+  shift
 
   printf '\n%s\n' "${header_line}"
 
@@ -268,7 +268,7 @@ function __gk_show_targets() {
   local current_process_owner
   local current_process_command_line
 
-  for current_pid in "${_shown_pids_ref[@]}"; do
+  for current_pid in "$@"; do
     current_process_name="$(__gk_get_process_name "${current_pid}")"
     current_process_owner="$(__gk_get_process_owner "${current_pid}")"
     current_process_command_line="$(__gk_get_process_command_line "${current_pid}")"
@@ -375,21 +375,20 @@ function __gk_build_pgrep_flags() {
 # the current invocation ancestor chain (self, sudo, shells, etc.).
 #
 # Arguments:
-#   1: Nameref array of ancestor PIDs.
-#   2: PID to check.
+#   1: PID to check.
+#   2...: The PIDs of gkill and its parents.
 #
 # Returns:
 #   0: PID belongs to ancestor chain (should be skipped).
 #   1: PID is not an ancestor (can be processed).
 #######################################
 function __gk_should_skip_pid() {
-  # shellcheck disable=SC2178
-  local -n _skipped_pids_ref=$1
-  local -r candidate_pid="$2"
+  local -r candidate_pid="$1"
+  shift
 
   local ancestor_pid
 
-  for ancestor_pid in "${_skipped_pids_ref[@]}"; do
+  for ancestor_pid in "$@"; do
     # ps and pgrep print each PID in one decimal form, so equal text is the same PID,
     # where (( )) would read a PID from outside with a leading zero as octal.
     if [[ "${candidate_pid}" == "${ancestor_pid}" ]]; then
@@ -432,7 +431,6 @@ function __gk_resolve_pids() {
   fi
 
   # Precompute ancestor PIDs so we never target our own invocation chain.
-  # shellcheck disable=SC2034 # Passed by name to helpers, which use it.
   local -a ancestor_pids_array=()
   __gk_collect_ancestor_pids ancestor_pids_array
 
@@ -468,7 +466,7 @@ function __gk_resolve_pids() {
     # Split by newlines
     while IFS= read -r current_pid_item; do
       # Skip self / ancestor processes (sudo, shells, etc.)
-      if __gk_should_skip_pid ancestor_pids_array "${current_pid_item}"; then
+      if __gk_should_skip_pid "${current_pid_item}" "${ancestor_pids_array[@]}"; then
         continue
       fi
 
@@ -755,23 +753,23 @@ function __gk_kill_single_pid() {
 # Iterate over target PIDs and attempt termination.
 #
 # Arguments:
-#   1: Name of array with PIDs (nameref).
+#   1: Nameref for failure count output (_failure_count_ref).
 #   2: Timeout (int).
 #   3: 1 for verbose output, 0 for none.
 #   4: 1 for a dry run, 0 for none.
-#   5: Nameref for failure count output (_failure_count_ref).
+#   5...: The PIDs.
 #######################################
 function __gk_process_batch_termination() {
-  local -n _terminated_pids_ref=$1
+  local -n _failure_count_ref=$1
   local -ir timeout_limit="$2"
   local -ir is_verbose="$3"
   local -ir is_dry_run="$4"
-  local -n _failure_count_ref=$5
+  shift 4
 
   _failure_count_ref=0
   local current_target_pid
 
-  for current_target_pid in "${_terminated_pids_ref[@]}"; do
+  for current_target_pid in "$@"; do
     if ! __gk_kill_single_pid \
       "${current_target_pid}" \
       "${timeout_limit}" \
@@ -787,36 +785,28 @@ function __gk_process_batch_termination() {
 # region Main
 
 #######################################
-# Parse command line arguments.
+# Parse command line arguments into a map of the caller.
 #
 # Arguments:
-#   1: Nameref for timeout (_timeout_seconds_ref).
-#   2: Nameref for dry_run (_is_dry_run_ref).
-#   3: Nameref for force flag (_is_force_mode_ref).
-#   4: Nameref for verbose (_is_verbose_ref).
-#   5: Nameref for help flag (_is_help_requested_ref).
-#   6: Nameref for input query (_search_query_ref).
-#   7+: Command line arguments ("$@").
+#   1: The name of the map, which gets the keys timeout, dry_run, force,
+#      verbose and help, 1 or 0 but the timeout, and query.
+#   2...: Command line arguments ("$@").
 #
 # Returns:
 #   0: Success.
 #   1: Error during parsing.
 #######################################
 function __gk_parse_arguments() {
-  local -n _timeout_seconds_ref=$1
-  local -n _is_dry_run_ref=$2
-  local -n _is_force_mode_ref=$3
-  local -n _is_verbose_ref=$4
-  local -n _is_help_requested_ref=$5
-  local -n _search_query_ref=$6
-  shift 6
+  local -n _parsed_options_ref=$1
+  shift
 
   # Default values
-  _timeout_seconds_ref=5
-  _is_dry_run_ref=0
-  _is_force_mode_ref=0
-  _is_verbose_ref=0
-  _is_help_requested_ref=0
+  _parsed_options_ref['timeout']=5
+  _parsed_options_ref['dry_run']=0
+  _parsed_options_ref['force']=0
+  _parsed_options_ref['verbose']=0
+  _parsed_options_ref['help']=0
+  _parsed_options_ref['query']=''
 
   local OPTIND=1
   local current_option_flag
@@ -833,19 +823,19 @@ function __gk_parse_arguments() {
         if [[ ! "${current_option_argument}" =~ ^[0-9]+$ ]]; then
           __gk_fail "${GK_ERR_USAGE}" 'Timeout must be an integer.' || return
         fi
-        _timeout_seconds_ref="${current_option_argument}"
+        _parsed_options_ref['timeout']="${current_option_argument}"
         ;;
       n)
-        _is_dry_run_ref=1
+        _parsed_options_ref['dry_run']=1
         ;;
       f)
-        _is_force_mode_ref=1
+        _parsed_options_ref['force']=1
         ;;
       v)
-        _is_verbose_ref=1
+        _parsed_options_ref['verbose']=1
         ;;
       h)
-        _is_help_requested_ref=1
+        _parsed_options_ref['help']=1
 
         return 0
         ;;
@@ -854,7 +844,7 @@ function __gk_parse_arguments() {
           __gk_fail "${GK_ERR_USAGE}" "Invalid option: --${OPTARG}" || return
         fi
 
-        _is_help_requested_ref=1
+        _parsed_options_ref['help']=1
 
         return 0
         ;;
@@ -873,10 +863,10 @@ function __gk_parse_arguments() {
     __gk_fail "${GK_ERR_USAGE}" 'No PID or process name specified.' || return
   fi
 
-  _search_query_ref="$1"
+  _parsed_options_ref['query']="$1"
 
   # Validate empty query here to avoid downstream issues
-  if [[ -z "${_search_query_ref}" ]]; then
+  if [[ -z "${_parsed_options_ref['query']}" ]]; then
     __gk_fail "${GK_ERR_USAGE}" 'PID or process name cannot be empty.' || return
   fi
 
@@ -894,25 +884,13 @@ function __gk_parse_arguments() {
 #   Non-zero: Error.
 #######################################
 function gkill() {
-  local -i timeout_duration_seconds=0
-  local -i is_dry_run_mode=0
-  local -i is_force_mode=0
-  local -i is_verbose_mode=0
-  local -i is_help_requested=0
-  local user_search_query=''
+  local -A options=()
 
   # 1. Parse Arguments
-  __gk_parse_arguments \
-    timeout_duration_seconds \
-    is_dry_run_mode \
-    is_force_mode \
-    is_verbose_mode \
-    is_help_requested \
-    user_search_query \
-    "$@" || return
+  __gk_parse_arguments options "$@" || return
 
   # 2. Handle Help
-  if ((is_help_requested)); then
+  if ((options['help'])); then
     __gk_usage
 
     return 0
@@ -927,28 +905,28 @@ function gkill() {
   local -a resolved_target_pids_array=()
 
   if ! __gk_resolve_pids \
-    "${user_search_query}" \
+    "${options['query']}" \
     resolved_target_pids_array; then
     __gk_fail "${GK_ERR_NO_PROCESS}" \
-      "No running processes found matching: '${user_search_query}'" || return
+      "No running processes found matching: '${options['query']}'" || return
   fi
 
   local -ir total_processes_count="${#resolved_target_pids_array[@]}"
   # At this point we know there is at least one PID.
 
   # 5. Dry-run: show table and exit
-  if ((is_dry_run_mode)); then
-    __gk_show_targets resolved_target_pids_array \
-      'DRY-RUN: The following processes match your query:'
+  if ((options['dry_run'])); then
+    __gk_show_targets 'DRY-RUN: The following processes match your query:' \
+      "${resolved_target_pids_array[@]}"
 
     return 0
   fi
 
   # 6. Without -f, list the targets and stop.
   # gkill never asks, since a script or an agent has no terminal to answer on.
-  if ((! is_force_mode)); then
-    __gk_show_targets resolved_target_pids_array \
-      'The following processes match your query:'
+  if ((! options['force'])); then
+    __gk_show_targets 'The following processes match your query:' \
+      "${resolved_target_pids_array[@]}"
     __gk_fail "${GK_ERR_FORCE_REQUIRED}" \
       'gkill terminates nothing without -f: run it again with -f to terminate these processes.' \
       || return
@@ -957,11 +935,11 @@ function gkill() {
   # 7. Process Batch
   local -i failed_terminations_count=0
   __gk_process_batch_termination \
-    resolved_target_pids_array \
-    "${timeout_duration_seconds}" \
-    "${is_verbose_mode}" \
+    failed_terminations_count \
+    "${options['timeout']}" \
+    "${options['verbose']}" \
     0 \
-    failed_terminations_count
+    "${resolved_target_pids_array[@]}"
 
   # 8. Final Report/Exit
   if ((failed_terminations_count > 0)); then

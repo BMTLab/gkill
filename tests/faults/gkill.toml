@@ -115,10 +115,10 @@ filter = "a pattern that no process matches"
 name = "without -f, gkill ends the targets"
 file = "gkill.sh"
 old = '''
-  if ((! is_force_mode)); then
+  if ((! options['force'])); then
 '''
 new = '''
-  if ((is_force_mode < 0)); then
+  if ((options['force'] < 0)); then
 '''
 tests = "tests/gkill.bats"
 filter = "without -f, gkill lists the targets"
@@ -127,10 +127,10 @@ filter = "without -f, gkill lists the targets"
 name = "-n does not stop the run before the signals"
 file = "gkill.sh"
 old = '''
-  if ((is_dry_run_mode)); then
+  if ((options['dry_run'])); then
 '''
 new = '''
-  if ((is_dry_run_mode < 0)); then
+  if ((options['dry_run'] < 0)); then
 '''
 tests = "tests/gkill.bats"
 filter = "n (with -f )?lists the targets, ends none and succeeds"
@@ -139,7 +139,7 @@ filter = "n (with -f )?lists the targets, ends none and succeeds"
 name = "gkill skips none of its parents"
 file = "gkill.sh"
 old = '''
-      if __gk_should_skip_pid ancestor_pids_array "${current_pid_item}"; then
+      if __gk_should_skip_pid "${current_pid_item}" "${ancestor_pids_array[@]}"; then
 '''
 new = '''
       if false; then
@@ -163,11 +163,11 @@ filter = "the asking shell and its parents"
 name = "help prints no usage"
 file = "gkill.sh"
 old = '''
-  if ((is_help_requested)); then
+  if ((options['help'])); then
     __gk_usage
 '''
 new = '''
-  if ((is_help_requested)); then
+  if ((options['help'])); then
 '''
 tests = "tests/gkill.bats"
 filter = "prints the usage to stdout and succeeds"
@@ -230,7 +230,7 @@ filter = "a call without a PID or a pattern"
 name = "an empty pattern goes on"
 file = "gkill.sh"
 old = '''
-  if [[ -z "${_search_query_ref}" ]]; then
+  if [[ -z "${_parsed_options_ref['query']}" ]]; then
     __gk_fail "${GK_ERR_USAGE}" 'PID or process name cannot be empty.' || return
   fi
 '''
@@ -456,7 +456,7 @@ filter = "a failure that no code plans"
 name = "the value of -t is lost"
 file = "gkill.sh"
 old = '''
-        _timeout_seconds_ref="${current_option_argument}"
+        _parsed_options_ref['timeout']="${current_option_argument}"
 '''
 new = '''
         :
