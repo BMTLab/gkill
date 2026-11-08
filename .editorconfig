@@ -1,0 +1,36 @@
+# .editorconfig
+#
+# One source of formatting truth for editors and for shfmt:
+# shfmt reads the shell keys below when it runs without flags,
+# so `make format-check` and the editors format the same way.
+
+root = true
+
+[*]
+charset                  = utf-8
+end_of_line              = lf
+insert_final_newline     = true
+trim_trailing_whitespace = true
+indent_style             = space
+indent_size              = 2
+
+[*.{sh,bash}]
+shell_variant      = bash
+binary_next_line   = true
+switch_case_indent = true
+
+# The stand-ins of the tests are shell programs without an extension.
+# A pattern with a slash anchors at this folder, so the folder has a section of its own.
+[tests/support/bin/*]
+shell_variant      = bash
+binary_next_line   = true
+switch_case_indent = true
+
+[*.bats]
+shell_variant      = bats
+binary_next_line   = true
+switch_case_indent = true
+
+[Makefile]
+indent_style = tab
+indent_size  = 4
