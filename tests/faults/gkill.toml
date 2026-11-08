@@ -383,10 +383,10 @@ filter = "sourced, gkill runs the real ps, pgrep and kill"
 name = "sourced, gkill runs a function pgrep of the shell"
 file = "gkill.sh"
 old = '''
-  if raw_pgrep_output="$(printf '%s\n' "${BASHPID}" && command pgrep "${pgrep_flags[@]}" "${search_query_string}")"; then
+  if raw_pgrep_output="$(printf '%s\n' "${BASHPID}" && command pgrep "${pgrep_flags[@]}" -- "${search_query_string}")"; then
 '''
 new = '''
-  if raw_pgrep_output="$(printf '%s\n' "${BASHPID}" && pgrep "${pgrep_flags[@]}" "${search_query_string}")"; then
+  if raw_pgrep_output="$(printf '%s\n' "${BASHPID}" && pgrep "${pgrep_flags[@]}" -- "${search_query_string}")"; then
 '''
 tests = "tests/gkill.bats"
 filter = "sourced, gkill runs the real ps, pgrep and kill"
@@ -475,6 +475,18 @@ new = '''
 '''
 tests = "tests/gkill.bats"
 filter = "t with a leading zero takes its seconds as decimal"
+
+[[fault]]
+name = "a pattern that starts with a dash reaches pgrep as options"
+file = "gkill.sh"
+old = '''
+command pgrep "${pgrep_flags[@]}" -- "${search_query_string}")"; then
+'''
+new = '''
+command pgrep "${pgrep_flags[@]}" "${search_query_string}")"; then
+'''
+tests = "tests/gkill.bats"
+filter = "a pattern that starts with a dash"
 
 [[fault]]
 name = "the value of -t is lost"

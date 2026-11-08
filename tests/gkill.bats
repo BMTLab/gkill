@@ -149,6 +149,19 @@ function teardown() {
   assert_process_ended "${second_pid}"
 }
 
+@test "a pattern that starts with a dash matches as a pattern" {
+  # Arrange: the command line of the process holds the pattern, as one holds --port 5173.
+  local pid=''
+  start_target pid dashed
+
+  # Act
+  run --separate-stderr "${PROGRAM}" -n -- "-${TEST_MARKER#gkill-}-dashed"
+
+  # Assert
+  assert_success
+  assert_lists_pid "${pid}"
+}
+
 @test "a pattern that no process matches fails with GK_ERR_NO_PROCESS" {
   # Arrange: no process of this test runs, and only this test knows its marker.
 

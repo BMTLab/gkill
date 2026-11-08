@@ -461,7 +461,8 @@ function __gk_resolve_pids() {
   # pgrep runs in the subshell of $(...), whose command line is that of gkill, the pattern too.
   # The ERR trap of the guard keeps that subshell beside pgrep, which then matches it,
   # so the subshell names itself on the first line, and the loop leaves it out with the parents.
-  if raw_pgrep_output="$(printf '%s\n' "${BASHPID}" && command pgrep "${pgrep_flags[@]}" "${search_query_string}")"; then
+  # -- ends the options of pgrep, so a pattern such as --port 5173 is no option of its own.
+  if raw_pgrep_output="$(printf '%s\n' "${BASHPID}" && command pgrep "${pgrep_flags[@]}" -- "${search_query_string}")"; then
     local current_pid_item
 
     ancestor_pids_array+=("${raw_pgrep_output%%$'\n'*}")
