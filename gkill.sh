@@ -375,6 +375,7 @@ function __gk_resolve_pids() {
   fi
 
   # Precompute ancestor PIDs so we never target our own invocation chain.
+  # shellcheck disable=SC2034 # Passed by name to helpers, which use it.
   local -a ancestor_pids_array=()
   __gk_collect_ancestor_pids ancestor_pids_array
 
@@ -603,9 +604,11 @@ function __gk_kill_single_pid() {
   local -ir timeout_per_signal_seconds="$2"
   local -r enable_verbose_logging="$3"
   local -r enable_dry_run_mode="$4"
+  local process_name=''
+  local process_owner=''
 
-  local -r process_name="$(__gk_get_process_name "${pid_to_kill}")"
-  local -r process_owner="$(__gk_get_process_owner "${pid_to_kill}")"
+  process_name="$(__gk_get_process_name "${pid_to_kill}")"
+  process_owner="$(__gk_get_process_owner "${pid_to_kill}")"
 
   # Colors go to a terminal only, as __gk_should_color decides.
   # The header carries them inside its text, where __gk_log cannot strip them.
@@ -720,6 +723,9 @@ function __gk_parse_cli_args() {
 
   # The option -: lets getopts read --help, as the option - with the value help.
   while getopts ':t:nfvh-:' current_option_flag; do
+    # getopts hands over only the letters of its optstring, : and ?,
+    # and a branch takes each, so no default branch can run.
+    # shellcheck disable=SC2249
     case "${current_option_flag}" in
       t)
         current_option_arg="${OPTARG}"
