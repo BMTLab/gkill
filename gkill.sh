@@ -31,6 +31,8 @@
 #
 # Version: 1.0.0
 
+# region Constants
+
 # Detect whether script is sourced or executed.
 # bashsupport disable=BP5001
 if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
@@ -59,6 +61,10 @@ fi
 if [[ -z "${GK_ERR_FORCE_REQUIRED+x}" ]]; then
   readonly GK_ERR_FORCE_REQUIRED=6
 fi
+
+# endregion Constants
+
+# region Usage
 
 #######################################
 # Print usage information.
@@ -108,6 +114,10 @@ Exit codes:
 EOF
 }
 
+# endregion Usage
+
+# region Error model
+
 #######################################
 # Print error message and return/exit with code.
 #
@@ -130,6 +140,10 @@ function __gk_error() {
     exit "${code}"
   fi
 }
+
+# endregion Error model
+
+# region Output
 
 #######################################
 # Decide whether the output should be colored.
@@ -196,6 +210,48 @@ function __gk_log() {
     fi
   fi
 }
+
+#######################################
+# Show the table of targets under a header line.
+#
+# Arguments:
+#   1: Nameref array of PIDs.
+#   2: Header line, such as the DRY-RUN one.
+#
+# Outputs:
+#   The header and the table to stdout.
+#######################################
+function __gk_show_targets() {
+  local -n _in_target_pids_array="$1"
+  local -r header_line="$2"
+
+  printf '\n%s\n' "${header_line}"
+
+  # Header row
+  printf '  %-8s %-12s %-20s %s\n' \
+    'PID' 'Owner' 'Name' 'CMD'
+
+  local current_pid
+  local current_proc_name
+  local current_proc_owner
+  local current_proc_cmdline
+
+  for current_pid in "${_in_target_pids_array[@]}"; do
+    current_proc_name="$(__gk_get_process_name "${current_pid}")"
+    current_proc_owner="$(__gk_get_process_owner "${current_pid}")"
+    current_proc_cmdline="$(__gk_get_process_cmdline "${current_pid}")"
+
+    printf '  %-8d %-12s %-20s %s\n' \
+      "${current_pid}" "${current_proc_owner}" \
+      "${current_proc_name}" "${current_proc_cmdline}"
+  done
+
+  printf '\n'
+}
+
+# endregion Output
+
+# region Processes
 
 #######################################
 # Check if a process is currently running.
@@ -451,6 +507,10 @@ function __gk_get_process_cmdline() {
   fi
 }
 
+# endregion Processes
+
+# region Signals
+
 #######################################
 # Wait for a process to exit for a specified duration.
 #
@@ -653,6 +713,41 @@ function __gk_kill_single_pid() {
 }
 
 #######################################
+# Iterate over target PIDs and attempt termination.
+#
+# Arguments:
+#   1: Name of array with PIDs (nameref).
+#   2: Timeout (int).
+#   3: Verbose flag (bool).
+#   4: Dry run flag (bool).
+#   5: Nameref for failure count output (_failure_count).
+#######################################
+function __gk_process_batch_termination() {
+  local -n _in_targets_pids_array="$1"
+  local -ir timeout_limit="$2"
+  local -r is_verbose="$3"
+  local -r is_dry_run="$4"
+  local -n _failure_count="$5"
+
+  _failure_count=0
+  local current_target_pid
+
+  for current_target_pid in "${_in_targets_pids_array[@]}"; do
+    if ! __gk_kill_single_pid \
+      "${current_target_pid}" \
+      "${timeout_limit}" \
+      "${is_verbose}" \
+      "${is_dry_run}"; then
+      _failure_count=$((_failure_count + 1))
+    fi
+  done
+}
+
+# endregion Signals
+
+# region Main
+
+#######################################
 # Parse command line arguments.
 #
 # Arguments:
@@ -760,75 +855,6 @@ function __gk_parse_cli_args() {
 }
 
 #######################################
-# Show the table of targets under a header line.
-#
-# Arguments:
-#   1: Nameref array of PIDs.
-#   2: Header line, such as the DRY-RUN one.
-#
-# Outputs:
-#   The header and the table to stdout.
-#######################################
-function __gk_show_targets() {
-  local -n _in_target_pids_array="$1"
-  local -r header_line="$2"
-
-  printf '\n%s\n' "${header_line}"
-
-  # Header row
-  printf '  %-8s %-12s %-20s %s\n' \
-    'PID' 'Owner' 'Name' 'CMD'
-
-  local current_pid
-  local current_proc_name
-  local current_proc_owner
-  local current_proc_cmdline
-
-  for current_pid in "${_in_target_pids_array[@]}"; do
-    current_proc_name="$(__gk_get_process_name "${current_pid}")"
-    current_proc_owner="$(__gk_get_process_owner "${current_pid}")"
-    current_proc_cmdline="$(__gk_get_process_cmdline "${current_pid}")"
-
-    printf '  %-8d %-12s %-20s %s\n' \
-      "${current_pid}" "${current_proc_owner}" \
-      "${current_proc_name}" "${current_proc_cmdline}"
-  done
-
-  printf '\n'
-}
-
-#######################################
-# Iterate over target PIDs and attempt termination.
-#
-# Arguments:
-#   1: Name of array with PIDs (nameref).
-#   2: Timeout (int).
-#   3: Verbose flag (bool).
-#   4: Dry run flag (bool).
-#   5: Nameref for failure count output (_failure_count).
-#######################################
-function __gk_process_batch_termination() {
-  local -n _in_targets_pids_array="$1"
-  local -ir timeout_limit="$2"
-  local -r is_verbose="$3"
-  local -r is_dry_run="$4"
-  local -n _failure_count="$5"
-
-  _failure_count=0
-  local current_target_pid
-
-  for current_target_pid in "${_in_targets_pids_array[@]}"; do
-    if ! __gk_kill_single_pid \
-      "${current_target_pid}" \
-      "${timeout_limit}" \
-      "${is_verbose}" \
-      "${is_dry_run}"; then
-      _failure_count=$((_failure_count + 1))
-    fi
-  done
-}
-
-#######################################
 # Main logic orchestrator.
 #
 # Arguments:
@@ -923,6 +949,10 @@ function gkill() {
   return 0
 }
 
+# endregion Main
+
+# region Execution guard
+
 # Execution Guard:
 # If the script is executed directly (not sourced), run the main function.
 # If sourced, do nothing (just load the function).
@@ -932,4 +962,7 @@ if [[ "${GK_SCRIPT_SOURCED}" == false ]]; then
 
   exit "${exit_code}"
 fi
+
+# endregion Execution guard
+
 ### End
