@@ -66,7 +66,7 @@
 
 # Detect whether script is sourced or executed.
 # bashsupport disable=BP5001
-if [[ ${BASH_SOURCE[0]} != "$0" ]]; then
+if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
   readonly GK_SCRIPT_SOURCED=true
 else
   readonly GK_SCRIPT_SOURCED=false
@@ -74,22 +74,22 @@ else
 fi
 
 # Error codes (readonly; safe for repeated sourcing)
-if [[ -z ${GK_ERR_GENERAL+x} ]]; then
+if [[ -z "${GK_ERR_GENERAL+x}" ]]; then
   readonly GK_ERR_GENERAL=1
 fi
-if [[ -z ${GK_ERR_USAGE+x} ]]; then
+if [[ -z "${GK_ERR_USAGE+x}" ]]; then
   readonly GK_ERR_USAGE=2
 fi
-if [[ -z ${GK_ERR_NO_PROCESS+x} ]]; then
+if [[ -z "${GK_ERR_NO_PROCESS+x}" ]]; then
   readonly GK_ERR_NO_PROCESS=3
 fi
-if [[ -z ${GK_ERR_PARTIAL_FAILURE+x} ]]; then
+if [[ -z "${GK_ERR_PARTIAL_FAILURE+x}" ]]; then
   readonly GK_ERR_PARTIAL_FAILURE=4
 fi
-if [[ -z ${GK_ERR_MISSING_DEPENDENCY+x} ]]; then
+if [[ -z "${GK_ERR_MISSING_DEPENDENCY+x}" ]]; then
   readonly GK_ERR_MISSING_DEPENDENCY=5
 fi
-if [[ -z ${GK_ERR_FORCE_REQUIRED+x} ]]; then
+if [[ -z "${GK_ERR_FORCE_REQUIRED+x}" ]]; then
   readonly GK_ERR_FORCE_REQUIRED=6
 fi
 
@@ -153,14 +153,14 @@ EOF
 #######################################
 function __gk_error() {
   local -r message="$1"
-  local -ir code="${2:-$GK_ERR_GENERAL}"
+  local -ir code="${2:-${GK_ERR_GENERAL}}"
 
-  printf 'ERROR: %s\n' "$message" >&2
+  printf 'ERROR: %s\n' "${message}" >&2
 
-  if [[ $GK_SCRIPT_SOURCED == true ]]; then
-    return "$code"
+  if [[ "${GK_SCRIPT_SOURCED}" == true ]]; then
+    return "${code}"
   else
-    exit "$code"
+    exit "${code}"
   fi
 }
 
@@ -202,7 +202,7 @@ function __gk_log() {
   local text_color_ansi="${3:-}"
   local -r should_omit_newline="${4:-false}"
 
-  if [[ $should_perform_logging == false ]]; then
+  if [[ "${should_perform_logging}" == false ]]; then
     return 0
   fi
 
@@ -213,19 +213,19 @@ function __gk_log() {
 
   local -r color_reset='\033[0m'
 
-  if [[ -n $text_color_ansi ]]; then
-    if [[ $should_omit_newline == true ]]; then
+  if [[ -n "${text_color_ansi}" ]]; then
+    if [[ "${should_omit_newline}" == true ]]; then
       printf '%b%s%b' \
-        "$text_color_ansi" "$log_message_content" "$color_reset"
+        "${text_color_ansi}" "${log_message_content}" "${color_reset}"
     else
       printf '%b%s%b\n' \
-        "$text_color_ansi" "$log_message_content" "$color_reset"
+        "${text_color_ansi}" "${log_message_content}" "${color_reset}"
     fi
   else
-    if [[ $should_omit_newline == true ]]; then
-      printf '%s' "$log_message_content"
+    if [[ "${should_omit_newline}" == true ]]; then
+      printf '%s' "${log_message_content}"
     else
-      printf '%s\n' "$log_message_content"
+      printf '%s\n' "${log_message_content}"
     fi
   fi
 }
@@ -246,7 +246,7 @@ function __gk_log() {
 function __gk_process_exists() {
   local -ir pid_to_check="$1"
 
-  if ps -p "$pid_to_check" >/dev/null 2>&1; then
+  if ps -p "${pid_to_check}" >/dev/null 2>&1; then
     return 0
   fi
 
@@ -272,27 +272,27 @@ function __gk_collect_ancestor_pids() {
   local parent_pid=''
 
   # Walk up the PPID chain until we reach PID 1 or an unknown parent.
-  while [[ -n $current_pid ]]; do
-    _ancestors_array+=("$current_pid")
+  while [[ -n "${current_pid}" ]]; do
+    _ancestors_array+=("${current_pid}")
 
-    if ! parent_pid=$(ps -o ppid= -p "$current_pid" 2>/dev/null); then
+    if ! parent_pid="$(ps -o ppid= -p "${current_pid}" 2>/dev/null)"; then
       break
     fi
 
     # Strip whitespace from ps output
-    parent_pid=${parent_pid//[[:space:]]/}
+    parent_pid="${parent_pid//[[:space:]]/}"
 
     # Stop if parent is empty or self
-    if [[ -z $parent_pid || $parent_pid == "$current_pid" ]]; then
+    if [[ -z "${parent_pid}" || "${parent_pid}" == "${current_pid}" ]]; then
       break
     fi
 
-    if [[ $parent_pid == 1 ]]; then
+    if [[ "${parent_pid}" == 1 ]]; then
       _ancestors_array+=("1")
       break
     fi
 
-    current_pid="$parent_pid"
+    current_pid="${parent_pid}"
   done
 
   return 0
@@ -310,8 +310,8 @@ function __gk_build_pgrep_flags() {
   _pgrep_flags_array=('-f') # Match full command line
 
   # If NOT root, restrict search to current user's UID
-  if [[ $EUID -ne 0 ]]; then
-    _pgrep_flags_array+=('-u' "$EUID")
+  if [[ "${EUID}" -ne 0 ]]; then
+    _pgrep_flags_array+=('-u' "${EUID}")
   fi
 }
 
@@ -335,7 +335,7 @@ function __gk_should_skip_pid() {
   local anc_pid
 
   for anc_pid in "${_ancestors_array[@]}"; do
-    if [[ $candidate_pid -eq $anc_pid ]]; then
+    if [[ "${candidate_pid}" -eq "${anc_pid}" ]]; then
       return 0
     fi
   done
@@ -370,7 +370,7 @@ function __gk_resolve_pids() {
   _resolved_pids_array=()
 
   # Guard against empty pattern matching everything
-  if [[ -z $search_query_string ]]; then
+  if [[ -z "${search_query_string}" ]]; then
     return 1
   fi
 
@@ -383,10 +383,10 @@ function __gk_resolve_pids() {
   # we still attempt to add it here.
   # The 'kill' command later will handle the "Permission denied" error.
   # This is standard behavior.
-  if [[ $search_query_string =~ ^[0-9]+$ ]]; then
+  if [[ "${search_query_string}" =~ ^[0-9]+$ ]]; then
     # Verify it actually exists
-    if __gk_process_exists "$search_query_string"; then
-      _resolved_pids_array+=("$search_query_string")
+    if __gk_process_exists "${search_query_string}"; then
+      _resolved_pids_array+=("${search_query_string}")
 
       return 0
     fi
@@ -399,21 +399,21 @@ function __gk_resolve_pids() {
 
   local raw_pgrep_output
 
-  if raw_pgrep_output=$(pgrep "${pgrep_flags[@]}" "$search_query_string"); then
+  if raw_pgrep_output="$(pgrep "${pgrep_flags[@]}" "${search_query_string}")"; then
     local current_pid_item
 
     # Split by newlines
     while IFS= read -r current_pid_item; do
       # Skip self / ancestor processes (sudo, shells, etc.)
-      if __gk_should_skip_pid ancestor_pids_array "$current_pid_item"; then
+      if __gk_should_skip_pid ancestor_pids_array "${current_pid_item}"; then
         continue
       fi
 
-      _resolved_pids_array+=("$current_pid_item")
-    done <<<"$raw_pgrep_output"
+      _resolved_pids_array+=("${current_pid_item}")
+    done <<<"${raw_pgrep_output}"
   fi
 
-  if [[ ${#_resolved_pids_array[@]} -gt 0 ]]; then
+  if [[ "${#_resolved_pids_array[@]}" -gt 0 ]]; then
     return 0
   fi
 
@@ -434,8 +434,8 @@ function __gk_get_process_name() {
   local process_comm_name=''
 
   # ps -p <pid> -o comm= outputs just the command name without headers
-  if process_comm_name=$(ps -p "$pid_to_lookup" -o comm= 2>/dev/null); then
-    printf '%s' "$process_comm_name"
+  if process_comm_name="$(ps -p "${pid_to_lookup}" -o comm= 2>/dev/null)"; then
+    printf '%s' "${process_comm_name}"
   else
     printf 'unknown'
   fi
@@ -455,8 +455,8 @@ function __gk_get_process_owner() {
   local process_owner_name=''
 
   # ps -p <pid> -o user= outputs the effective username
-  if process_owner_name=$(ps -p "$pid_to_lookup" -o user= 2>/dev/null); then
-    printf '%s' "$process_owner_name"
+  if process_owner_name="$(ps -p "${pid_to_lookup}" -o user= 2>/dev/null)"; then
+    printf '%s' "${process_owner_name}"
   else
     printf 'unknown'
   fi
@@ -476,8 +476,8 @@ function __gk_get_process_cmdline() {
   local process_cmdline=''
 
   # ps -p <pid> -o args= outputs the full command line without headers
-  if process_cmdline=$(ps -p "$pid_to_lookup" -o args= 2>/dev/null); then
-    printf '%s' "$process_cmdline"
+  if process_cmdline="$(ps -p "${pid_to_lookup}" -o args= 2>/dev/null)"; then
+    printf '%s' "${process_cmdline}"
   else
     printf 'unknown'
   fi
@@ -507,12 +507,12 @@ function __gk_wait_for_pid_death() {
   # Non-integer sleep supported by modern coreutils
   local -r check_interval_seconds=0.5
 
-  while __gk_process_exists "$pid_to_monitor"; do
+  while __gk_process_exists "${pid_to_monitor}"; do
     if ((current_cycle_count >= max_cycles)); then
       return 1
     fi
 
-    sleep "$check_interval_seconds"
+    sleep "${check_interval_seconds}"
     current_cycle_count=$((current_cycle_count + 1))
   done
 
@@ -545,33 +545,33 @@ function __gk_attempt_signal_step() {
   local -r log_color_code="$6"
 
   # 1. Send Signal
-  __gk_log "$is_verbose_mode" \
+  __gk_log "${is_verbose_mode}" \
     "  > Sending ${signal_label}..." \
-    "$log_color_code" true
+    "${log_color_code}" true
 
-  if ! kill "-${signal_number}" "$target_pid" 2>/dev/null; then
+  if ! kill "-${signal_number}" "${target_pid}" 2>/dev/null; then
     # Determine whether the PID still exists to refine the message.
     local reason_msg='Permission denied or PID gone'
-    if __gk_process_exists "$target_pid"; then
+    if __gk_process_exists "${target_pid}"; then
       reason_msg='Permission denied'
     else
       reason_msg='PID already gone'
     fi
 
-    __gk_log "$is_verbose_mode" " FAILED (${reason_msg})"
+    __gk_log "${is_verbose_mode}" " FAILED (${reason_msg})"
 
     return 1
   fi
 
   # 2. Wait
-  if __gk_wait_for_pid_death "$target_pid" "$step_timeout_seconds"; then
-    __gk_log "$is_verbose_mode" ' Terminated.'
+  if __gk_wait_for_pid_death "${target_pid}" "${step_timeout_seconds}"; then
+    __gk_log "${is_verbose_mode}" ' Terminated.'
 
     return 0
   fi
 
   # 3. Timeout reached
-  __gk_log "$is_verbose_mode" ' Timed out.'
+  __gk_log "${is_verbose_mode}" ' Timed out.'
 
   return 1
 }
@@ -604,8 +604,8 @@ function __gk_kill_single_pid() {
   local -r enable_verbose_logging="$3"
   local -r enable_dry_run_mode="$4"
 
-  local -r process_name="$(__gk_get_process_name "$pid_to_kill")"
-  local -r process_owner="$(__gk_get_process_owner "$pid_to_kill")"
+  local -r process_name="$(__gk_get_process_name "${pid_to_kill}")"
+  local -r process_owner="$(__gk_get_process_owner "${pid_to_kill}")"
 
   # Colors go to a terminal only, as __gk_should_color decides.
   # The header carries them inside its text, where __gk_log cannot strip them.
@@ -621,55 +621,55 @@ function __gk_kill_single_pid() {
   # Header Log (Always show if verbose or dry-run)
   local should_log_header=false
 
-  if [[ $enable_verbose_logging == true || $enable_dry_run_mode == true ]]; then
+  if [[ "${enable_verbose_logging}" == true || "${enable_dry_run_mode}" == true ]]; then
     should_log_header=true
   fi
 
-  if [[ $should_log_header == true ]]; then
-    local -r header_log_msg=$(printf \
+  if [[ "${should_log_header}" == true ]]; then
+    local -r header_log_msg="$(printf \
       'Targeting PID: %b%d%b (%s) [Owner: %s]' \
-      "$color_yellow" "$pid_to_kill" "$color_reset" \
-      "$process_name" "$process_owner")
-    __gk_log true "$header_log_msg"
+      "${color_yellow}" "${pid_to_kill}" "${color_reset}" \
+      "${process_name}" "${process_owner}")"
+    __gk_log true "${header_log_msg}"
   fi
 
   # If process already died between discovery and handling, treat as success.
-  if ! __gk_process_exists "$pid_to_kill"; then
-    if [[ $enable_verbose_logging == true ]] \
-      || [[ $enable_dry_run_mode == true ]]; then
+  if ! __gk_process_exists "${pid_to_kill}"; then
+    if [[ "${enable_verbose_logging}" == true ]] \
+      || [[ "${enable_dry_run_mode}" == true ]]; then
       __gk_log true "$(printf '  Not running anymore. Skipping.')"
     fi
 
     return 0
   fi
 
-  if [[ $enable_dry_run_mode == true ]]; then
+  if [[ "${enable_dry_run_mode}" == true ]]; then
     return 0
   fi
 
   # Step 1: SIGTERM (15)
   if __gk_attempt_signal_step \
-    "$pid_to_kill" 15 'SIGTERM' "$timeout_per_signal_seconds" \
-    "$enable_verbose_logging" "$color_green"; then
+    "${pid_to_kill}" 15 'SIGTERM' "${timeout_per_signal_seconds}" \
+    "${enable_verbose_logging}" "${color_green}"; then
     return 0
   fi
 
   # Step 2: SIGINT (2)
   if __gk_attempt_signal_step \
-    "$pid_to_kill" 2 'SIGINT' "$timeout_per_signal_seconds" \
-    "$enable_verbose_logging" "$color_yellow"; then
+    "${pid_to_kill}" 2 'SIGINT' "${timeout_per_signal_seconds}" \
+    "${enable_verbose_logging}" "${color_yellow}"; then
     return 0
   fi
 
   # Step 3: SIGKILL (9)
-  __gk_log "$enable_verbose_logging" \
-    '  > Sending SIGKILL...' "$color_red" true
+  __gk_log "${enable_verbose_logging}" \
+    '  > Sending SIGKILL...' "${color_red}" true
 
-  kill -9 "$pid_to_kill" 2>/dev/null
+  kill -9 "${pid_to_kill}" 2>/dev/null
   sleep 0.5 # Kernel cleanup time
 
-  if ! __gk_process_exists "$pid_to_kill"; then
-    __gk_log "$enable_verbose_logging" " Killed!"
+  if ! __gk_process_exists "${pid_to_kill}"; then
+    __gk_log "${enable_verbose_logging}" " Killed!"
 
     return 0
   fi
@@ -720,14 +720,14 @@ function __gk_parse_cli_args() {
 
   # The option -: lets getopts read --help, as the option - with the value help.
   while getopts ':t:nfvh-:' current_option_flag; do
-    case "$current_option_flag" in
+    case "${current_option_flag}" in
       t)
-        current_option_arg="$OPTARG"
-        if [[ ! $current_option_arg =~ ^[0-9]+$ ]]; then
-          __gk_error 'Timeout must be an integer.' "$GK_ERR_USAGE" \
+        current_option_arg="${OPTARG}"
+        if [[ ! "${current_option_arg}" =~ ^[0-9]+$ ]]; then
+          __gk_error 'Timeout must be an integer.' "${GK_ERR_USAGE}" \
             || return "$?"
         fi
-        _timeout_seconds="$current_option_arg"
+        _timeout_seconds="${current_option_arg}"
         ;;
       n)
         _is_dry_run=true
@@ -754,13 +754,13 @@ function __gk_parse_cli_args() {
         return 0
         ;;
       :)
-        __gk_error "Option -$OPTARG requires an argument." \
-          "$GK_ERR_USAGE" \
+        __gk_error "Option -${OPTARG} requires an argument." \
+          "${GK_ERR_USAGE}" \
           || return "$?"
         ;;
       \?)
-        __gk_error "Invalid option: -$OPTARG" \
-          "$GK_ERR_USAGE" \
+        __gk_error "Invalid option: -${OPTARG}" \
+          "${GK_ERR_USAGE}" \
           || return "$?"
         ;;
     esac
@@ -768,18 +768,18 @@ function __gk_parse_cli_args() {
 
   shift $((OPTIND - 1))
 
-  if [[ $# -eq 0 ]]; then
+  if [[ "$#" -eq 0 ]]; then
     __gk_error 'No PID or process name specified.' \
-      "$GK_ERR_USAGE" \
+      "${GK_ERR_USAGE}" \
       || return "$?"
   fi
 
   _search_query="$1"
 
   # Validate empty query here to avoid downstream issues
-  if [[ -z $_search_query ]]; then
+  if [[ -z "${_search_query}" ]]; then
     __gk_error 'PID or process name cannot be empty.' \
-      "$GK_ERR_USAGE" \
+      "${GK_ERR_USAGE}" \
       || return "$?"
   fi
 
@@ -812,13 +812,13 @@ function __gk_show_targets() {
   local current_proc_cmdline
 
   for current_pid in "${_in_target_pids_array[@]}"; do
-    current_proc_name=$(__gk_get_process_name "$current_pid")
-    current_proc_owner=$(__gk_get_process_owner "$current_pid")
-    current_proc_cmdline=$(__gk_get_process_cmdline "$current_pid")
+    current_proc_name="$(__gk_get_process_name "${current_pid}")"
+    current_proc_owner="$(__gk_get_process_owner "${current_pid}")"
+    current_proc_cmdline="$(__gk_get_process_cmdline "${current_pid}")"
 
     printf '  %-8d %-12s %-20s %s\n' \
-      "$current_pid" "$current_proc_owner" \
-      "$current_proc_name" "$current_proc_cmdline"
+      "${current_pid}" "${current_proc_owner}" \
+      "${current_proc_name}" "${current_proc_cmdline}"
   done
 
   printf '\n'
@@ -846,10 +846,10 @@ function __gk_process_batch_termination() {
 
   for current_target_pid in "${_in_targets_pids_array[@]}"; do
     if ! __gk_kill_single_pid \
-      "$current_target_pid" \
-      "$timeout_limit" \
-      "$is_verbose" \
-      "$is_dry_run"; then
+      "${current_target_pid}" \
+      "${timeout_limit}" \
+      "${is_verbose}" \
+      "${is_dry_run}"; then
       _failure_count=$((_failure_count + 1))
     fi
   done
@@ -884,7 +884,7 @@ function gkill() {
     "$@" || return "$?"
 
   # 2. Handle Help
-  if [[ $is_help_requested == true ]]; then
+  if [[ "${is_help_requested}" == true ]]; then
     __gk_usage
 
     return 0
@@ -893,7 +893,7 @@ function gkill() {
   # 3. Dependency Check (pgrep is critical)
   if ! command -v pgrep >/dev/null 2>&1; then
     __gk_error 'Required utility "pgrep" is not installed.' \
-      "$GK_ERR_MISSING_DEPENDENCY" \
+      "${GK_ERR_MISSING_DEPENDENCY}" \
       || return "$?"
   fi
 
@@ -901,18 +901,18 @@ function gkill() {
   local -a resolved_target_pids_array=()
 
   if ! __gk_resolve_pids \
-    "$user_search_query" \
+    "${user_search_query}" \
     resolved_target_pids_array; then
-    __gk_error "No running processes found matching: '$user_search_query'" \
-      "$GK_ERR_NO_PROCESS" \
+    __gk_error "No running processes found matching: '${user_search_query}'" \
+      "${GK_ERR_NO_PROCESS}" \
       || return "$?"
   fi
 
-  local -ir total_processes_count=${#resolved_target_pids_array[@]}
+  local -ir total_processes_count="${#resolved_target_pids_array[@]}"
   # At this point we know there is at least one PID.
 
   # 5. Dry-run: show table and exit
-  if [[ $is_dry_run_mode == true ]]; then
+  if [[ "${is_dry_run_mode}" == true ]]; then
     __gk_show_targets resolved_target_pids_array \
       'DRY-RUN: The following processes match your query:'
 
@@ -921,7 +921,7 @@ function gkill() {
 
   # 6. Without -f, list the targets and stop.
   # gkill never asks, since a script or an agent has no terminal to answer on.
-  if [[ $is_force_mode == false ]]; then
+  if [[ "${is_force_mode}" == false ]]; then
     __gk_show_targets resolved_target_pids_array \
       'The following processes match your query:'
     __gk_error 'gkill terminates nothing without -f: run it again with -f to terminate these processes.' \
@@ -933,17 +933,17 @@ function gkill() {
   local -i failed_terminations_count=0
   __gk_process_batch_termination \
     resolved_target_pids_array \
-    "$timeout_duration_seconds" \
-    "$is_verbose_mode" \
+    "${timeout_duration_seconds}" \
+    "${is_verbose_mode}" \
     false \
     failed_terminations_count
 
   # 8. Final Report/Exit
-  if [[ $failed_terminations_count -gt 0 ]]; then
-    local -r final_error_msg=$(printf \
+  if [[ "${failed_terminations_count}" -gt 0 ]]; then
+    local -r final_error_msg="$(printf \
       'Failed to terminate %d/%d processes.' \
-      "$failed_terminations_count" "$total_processes_count")
-    __gk_error "$final_error_msg" "$GK_ERR_PARTIAL_FAILURE" \
+      "${failed_terminations_count}" "${total_processes_count}")"
+    __gk_error "${final_error_msg}" "${GK_ERR_PARTIAL_FAILURE}" \
       || return "$?"
   fi
 
@@ -953,10 +953,10 @@ function gkill() {
 # Execution Guard:
 # If the script is executed directly (not sourced), run the main function.
 # If sourced, do nothing (just load the function).
-if [[ $GK_SCRIPT_SOURCED == false ]]; then
+if [[ "${GK_SCRIPT_SOURCED}" == false ]]; then
   gkill "$@"
-  exit_code=$?
+  exit_code="$?"
 
-  exit "$exit_code"
+  exit "${exit_code}"
 fi
 ### End
