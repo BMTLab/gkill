@@ -67,7 +67,7 @@ function sandbox_setup() {
 }
 
 #######################################
-# Turn nounset off, then end each process that the test left running.
+# Turn nounset off, then end each process and each job that the test left running.
 #
 # bats 1.14.0 reads BATS_killer_pid, a local of its bats_perform_test,
 # in the EXIT trap of a test that failed under BATS_TEST_TIMEOUT:
@@ -79,6 +79,32 @@ function sandbox_setup() {
 function sandbox_teardown() {
   set +o nounset
   stop_targets
+  stop_jobs
+}
+
+#######################################
+# End each background job of the test, such as the countdown of BATS_TEST_TIMEOUT.
+#
+# After a failed test, bats 1.14.0 cannot see BATS_killer_pid in its EXIT trap,
+# so its countdown runs on to the end of the timeout and holds the output of the test open:
+# a run of bats that takes one test at a time waits that long for each failed test.
+# stop_targets has ended the processes of the test, so the countdown is the job that is left.
+#######################################
+function stop_jobs() {
+  local jobs_text=''
+  local -a job_pids=()
+  local job_pid=''
+
+  jobs_text="$(jobs -p)"
+
+  if [[ -n "${jobs_text}" ]]; then
+    mapfile -t job_pids <<<"${jobs_text}"
+  fi
+
+  # A job that ended since jobs listed it is no failure.
+  for job_pid in "${job_pids[@]}"; do
+    kill -- "${job_pid}" 2>/dev/null || true
+  done
 }
 
 #######################################

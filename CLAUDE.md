@@ -69,8 +69,11 @@ make hooks    # install the git hooks, once per clone
   and under `-f` it gives `-t` its value in the same word:
   a fault planted in the parse could make the next word a PID or a pattern.
   No planted fault lets `gkill -f` reach a process outside its test.
-- bats 1.14.0 drops a failed test from its report under `BATS_TEST_TIMEOUT` and nounset,
-  so `sandbox_teardown` turns nounset off first.
+- bats 1.14.0 loses `BATS_killer_pid` in the EXIT trap of a test that failed under
+  `BATS_TEST_TIMEOUT`: under nounset, it drops the test from its report,
+  and without nounset, its countdown holds the output to the end of the timeout,
+  which a run of one test at a time waits for.
+  So `sandbox_teardown` turns nounset off first, and `stop_jobs` ends the countdown.
 - A job that a shell without job control starts with `&` ignores INT, which bash cannot trap:
   `start_target` gives INT its default back through `env --default-signal=INT`.
 - The ERR trap of the guard keeps the subshell of each `$(...)` beside its program,
