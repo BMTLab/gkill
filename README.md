@@ -1,293 +1,143 @@
 # gkill
 
-A small, focused CLI helper to gracefully terminate Unix processes with signal escalation.
-
-`gkill` wraps the standard `kill`/`pgrep` tooling and adds:
-
-* a **safe escalation chain** (`SIGTERM -> SIGINT -> SIGKILL`) with configurable timeouts,
-* **smart process selection** by PID or extended regular-expression pattern,
-* a **listing by default**, which terminates nothing until `-f` asks for it,
-  plus dry-run and verbose modes.
-
----
+End processes by PID or by a pattern of their command line: TERM first, then INT, then KILL.
 
 ## Features
 
-1. **Graceful signal escalation**
+- Ends each process gently first: TERM, then INT, then KILL,
+  each only while the process is still alive, with a wait after each that `-t` sets.
+- Takes a PID, or an extended regular expression
+  that `pgrep -f` matches against whole command lines.
+- Never ends itself, the shell that runs it, or the parents of that shell.
+  So a pattern that the shell holds, as in `bash -c 'gkill -f server.py'`,
+  ends no part of that shell, where `pkill -f server.py` ends the shell too.
+- Lists the processes and ends none without `-f`, and with `-n`.
+- Prints a short table for agents and scripts: PID first, one row for each process,
+  and with `-f` the signal that ended each one.
+  Each failure goes to stderr with what to do next, and ends with a named exit code.
+- Colors only on a terminal, and never under `NO_COLOR`.
+- Runs as a program, or as the function `gkill` of a shell that sources it.
 
-   * Tries `SIGTERM` first to give the process a chance to shut down cleanly.
-   * If the process survives, sends `SIGINT` and waits again.
-   * As a last resort, sends `SIGKILL` and performs a final liveness check.
-   * Timeout between signals is configurable via `-t <seconds>`.
+## Install
 
-2. **Flexible targeting (PID or pattern)**
+gkill needs Linux, bash 4.4 or newer, and `pgrep` and `ps` of procps.
+`make install` links `gkill.sh` into `~/.local/bin` as `gkill`,
+and `make uninstall` removes the link.
 
-   * Accepts either a **numeric PID** or an **Extended Regular Expression** pattern.
-   * Uses `pgrep -f` to match against the full command line.
-   * When running as a normal user, only targets **your own processes**.
-   * When run via `sudo` or as root, searches **all system processes**.
-
-3. **Self‑protection & safer defaults**
-
-   * Walks the parent PID chain and automatically excludes:
-
-     * the script itself,
-     * parent shells,
-     * `sudo` / `doas` / other wrappers up to PID 1.
-   * This prevents accidentally killing the very shell session that launched `gkill`.
-
-4. **Dry‑run, listing and force mode**
-
-   * `-n` / dry‑run: resolve and display matching processes without sending any signals.
-
-   * Without `-f`, `gkill` shows the table of targets, terminates none,
-     and exits with `GK_ERR_FORCE_REQUIRED` (6).
-     It never asks, since a script or an agent has no terminal to answer on.
-
-   * `-f` / force mode: terminate the matching processes.
-
-5. **Verbose, TTY‑aware logging**
-
-   * `-v` prints detailed steps for each PID (signals sent, timeouts, outcomes).
-   * Automatically disables ANSI colors when stdout is not a TTY (e.g. when piping),
-     and when `NO_COLOR` holds a non-empty value, as [no-color.org](https://no-color.org) asks.
-   * Clear separation between **info logs** and **error messages**.
-
-6. **Script or function usage**
-
-   * When executed directly, runs the `gkill` function and exits with its return code.
-   * When sourced, only defines the `gkill` function and helpers; your shell remains in control.
-   * The same exit codes are used whether the tool is executed or returned from.
-
-> [!TIP]
-> `gkill` is ideal when a process misbehaves and you want to **try clean shutdown first** before falling back to `kill -9`.
-
----
-
-## Requirements
-
-* Bash
-* Standard Unix utilities: `ps`, `kill`, `pgrep`, `printf`, `sleep`
-* A POSIX‑like environment (Linux, BSD, WSL, etc.)
-
-The script has **no external runtime dependencies** beyond standard core utilities.
-
----
-
-## Installation
-
-### 1. Place the script somewhere permanent
-
-Clone or download the script into a directory of your choice, then install it on your `PATH`:
+A shell that sources the file gets the function `gkill`, with no new process:
 
 ```bash
-chmod +x gkill.sh
-ln -s /path/to/gkill.sh /usr/local/bin/gkill
+source /path/to/gkill/gkill.sh
 ```
 
-Ensure `/usr/local/bin/` is on your `PATH` (for example by exporting it in your shell profile).
-
-### 2. Or source it for function‑style use
-
-If you prefer to define `gkill` as a shell function in every interactive session without spawning an extra process,
-you can source the script from your shell startup file:
+## Usage
 
 ```bash
-# ~/.bashrc or ~/.profile
-
-if [[ -f "/path/to/gkill.sh" ]]; then
-  # Source to make `gkill` function available in the current shell
-  # (the script auto‑detects whether it was sourced or executed).
-  source "/path/to/gkill.sh"
-fi
+gkill [-f] [-n] [-v] [-t SECONDS] [--] PID|PATTERN
 ```
 
-Reload your shell configuration:
+| Option         | What it does                                                 |
+| -------------- | ------------------------------------------------------------ |
+| `-f`           | End the processes that match.                                |
+| `-n`           | List them and end none, even with `-f`.                      |
+| `-v`           | Report each signal on stderr, and print whole command lines. |
+| `-t SECONDS`   | Wait up to this long after TERM and after INT; 5 by default. |
+| `-h`, `--help` | Print the usage.                                             |
+
+Without `-f`, gkill lists the processes that match, ends none, and exits with 6:
 
 ```bash
-source ~/.bashrc
+gkill 'vite --port 5173'
 ```
 
-When executed as a script, `gkill.sh` runs `gkill "$@"` and exits with an appropriate status code.
+```text
+PID      USER       COMMAND
+2381909  user       node /srv/app/node_modules/.bin/vite --port 5173
+gkill: none ended: add -f to end the processes listed
+```
 
----
-
-## Quick start
-
-### Kill processes by name pattern
+With `-f`, it ends them, and RESULT names the signal after which each one was gone:
 
 ```bash
-# List the matching processes of the current user, and terminate none
-gkill geany
-
-# Gracefully terminate all of them
-gkill -f geany
-
-# As root, search across all users
-sudo gkill -f sshd
+gkill -f 'vite --port 5173'
 ```
 
-### Dry‑run first
+```text
+PID      RESULT  COMMAND
+2381909  TERM    node /srv/app/node_modules/.bin/vite --port 5173
+```
+
+RESULT is `TERM`, `INT` or `KILL`; `gone`, for a process that ended before a signal;
+or `alive`, for one that outlived KILL, with its reason on stderr.
+A COMMAND over 100 characters keeps its start and its end, with `...` between,
+unless `-v` is given.
+
+More examples:
 
 ```bash
-# Show what would be terminated, but send no signals
-gkill -n geany
+gkill 12345                 # list the process of a PID first
+gkill -f 12345              # end it, once the list shows the right process
+gkill -f -t 1 'pytest -x'   # wait 1 s after TERM and after INT
+gkill -n -- '--port 5173'   # -- lets a pattern start with a dash
+sudo "$(command -v gkill)" -f nginx   # see and end the processes of every user
 ```
 
-Dry‑run mode prints the same table of processes as a call without `-f`,
-and exits with 0.
-
-### Increase the timeout between signals
-
-```bash
-# Wait up to 10 seconds after each signal before escalating
-gkill -t 10 my_long_running_app
-```
-
-### Verbose logging
-
-```bash
-# See detailed signal steps for each PID
-gkill -v my_app
-```
-
-Verbose mode shows which signal was sent, whether it succeeded, and how the timeout resolved.
-
-### Force mode
-
-```bash
-# Escalate through the signal chain
-gkill -f my_app
-```
-
-> [!IMPORTANT]
-> `-f` can terminate multiple processes at once.
-> Run `gkill` without `-f`, or with `-n`, first when working with broad regex patterns.
-
-### Kill by explicit PID
-
-```bash
-# Terminate a single known PID
-gkill -f 12345
-```
-
-If the PID no longer exists when `gkill` runs, it is treated as a successful no‑op.
-
----
-
-## Pattern semantics
-
-`gkill` treats the `<pattern>` argument as an **Extended Regular Expression (ERE)** and uses `pgrep -f` to match against the **full command line** of running processes.
-
-Some examples:
-
-```bash
-# Any command line containing "geany"
-gkill geany
-
-# Commands whose name or args start with "python"
-gkill '^python'
-
-# Rough equivalent of shell wildcard "myapp*"
-gkill 'myapp.*'
-```
-
-> [!CAUTION]
-> Remember that regex and shell globs are different:
->
-> * `ge.*`  - regex: "ge" followed by any characters (including none).
-> * `ge*`   - regex: "g" followed by zero or more `e` characters; this may match just `g`.
->
-> If in doubt, run with `-n` first to inspect the list of matching processes.
-
----
-
-## Command‑line usage
-
-```bash
-gkill [-f] [-t seconds] [-n] [-v] [-h] <pid|pattern>
-```
-
-### Options
-
-| Option          | Type      | Default    | Description                                                                 |
-| --------------- | --------- | ---------- | --------------------------------------------------------------------------- |
-| `-h`, `--help`  | flag      | -          | Show help/usage and exit.                                                   |
-| `-f`            | flag      | `false`    | Terminate the matches; without it, `gkill` lists them and exits with `6`.   |
-| `-t <seconds>`  | integer   | `5`        | Timeout to wait after each signal before escalating to the next one.        |
-| `-n`            | flag      | `false`    | **Dry‑run**: resolve and list targets, but do not send any signals.         |
-| `-v`            | flag      | `false`    | **Verbose** output: log every signal step and timeout result per process.   |
-
-Behavior summary:
-
-* With a **PID**, `gkill` attempts to terminate exactly that process.
-* With a **pattern**, it uses `pgrep` and may match multiple processes.
-* Without a PID/pattern, usage is considered invalid and `gkill` returns an error.
-
----
-
-## Signal escalation model
-
-For each target PID, `gkill` performs the following steps (unless in dry‑run mode):
-
-1. **Check liveness** - if the PID is already gone, it is treated as success.
-2. **Send `SIGTERM` (15)** and wait up to `-t` seconds.
-3. If still alive, **send `SIGINT` (2)** and wait up to `-t` seconds again.
-4. If the process still has not exited, **send `SIGKILL` (9)** and wait briefly.
-5. If the PID survives even `SIGKILL`, `gkill` reports a failure for that process (likely a zombie or permission issue).
-
-Each of these steps is logged when `-v` is enabled.
-
----
+A number that names no running process is a pattern too, so list a PID before you end it:
+it may have ended, and its digits may stand in other command lines.
+sudo does not search `~/.local/bin`, so it gets the path of gkill.
+Quote a pattern that holds spaces: a word after the pattern is an error.
+A pattern is a regular expression, not a glob:
+`'ge*'` matches `g` followed by any number of `e`, and `'ge.*'` matches `ge` and anything after it.
+Quote each pattern, and run gkill without `-f` first when a pattern is broad.
 
 ## Exit codes
 
-`gkill` uses structured exit codes for reliable scripting.
+| Code | Name                        | Meaning                                                                       |
+| ---- | --------------------------- | ----------------------------------------------------------------------------- |
+| `0`  | -                           | Success: the processes ended, or `-n` listed them.                            |
+| `1`  | `GK_ERR_GENERAL`            | No longer returned; a bug ends with `70`.                                     |
+| `2`  | `GK_ERR_USAGE`              | A wrong option, timeout or pattern, or a missing or empty PID or pattern.     |
+| `3`  | `GK_ERR_NO_PROCESS`         | No process matches.                                                           |
+| `4`  | `GK_ERR_PARTIAL_FAILURE`    | A process is still alive after KILL.                                          |
+| `5`  | `GK_ERR_MISSING_DEPENDENCY` | `pgrep` is missing.                                                           |
+| `6`  | `GK_ERR_FORCE_REQUIRED`     | Processes match, and none ended without `-f`.                                 |
+| `70` | `GK_ERR_INTERNAL`           | A bug in gkill, whose message names the line, or a failure of `pgrep` itself. |
 
-When executed as a script, it calls `exit` with these codes. When sourced, the `gkill` function
-**returns** the same codes.
+A shell that sources gkill gets the same codes from the function.
 
-| Code | Constant                    | Meaning                                                              |
-| ---- | --------------------------- | -------------------------------------------------------------------- |
-| `0`  | -                           | Success: the targets are gone, or `-n` listed them.                  |
-| `1`  | `GK_ERR_GENERAL`            | No longer returned; a bug ends with `70`.                            |
-| `2`  | `GK_ERR_USAGE`              | Invalid usage (bad arguments, missing PID/pattern, invalid timeout). |
-| `3`  | `GK_ERR_NO_PROCESS`         | No running processes matched the given PID or pattern.               |
-| `4`  | `GK_ERR_PARTIAL_FAILURE`    | Some processes could not be terminated (e.g. permission denied).     |
-| `5`  | `GK_ERR_MISSING_DEPENDENCY` | Required system utility (currently `pgrep`) is missing.              |
-| `6`  | `GK_ERR_FORCE_REQUIRED`     | Processes match, but `-f` was not given, so none was terminated.     |
-| `70` | `GK_ERR_INTERNAL`           | A bug in `gkill`; its message names the line.                        |
+## Settings
 
-Example usage in a script:
+| Variable   | Default | What it does                                          |
+| ---------- | ------- | ----------------------------------------------------- |
+| `NO_COLOR` | unset   | Any value turns off the colors that a terminal gets.  |
+
+## How it works
+
+- A PID that runs names that process alone.
+  Any other value goes to `pgrep -f`, which reads it as an extended regular expression,
+  among the processes of the user, or of every user under root.
+- gkill walks up from its own PID to PID 1, and leaves each process of that chain out:
+  itself, the shell that runs it, and that shell's parents, such as `sudo` or a terminal.
+  The subshell that runs `pgrep` names itself too, since its command line is that of gkill.
+- After TERM and after INT, it checks every half second, up to `-t` seconds,
+  whether the process is gone. After KILL, it checks once more after half a second.
+- A process that a script started with `&` ignores INT, so TERM or KILL ends it.
+- A process that outlives KILL is a zombie, which its parent must reap,
+  or one that the user may not signal, which root may.
+
+## Development
 
 ```bash
-if ! gkill -f my_app; then
-  echo "gkill failed with code $?" >&2
-fi
+make check    # bash -n, ShellCheck, shfmt and the tests
+make faults   # plant each fault of tests/faults/ and run the tests that must catch it
 ```
 
----
-
-## Safety & limitations
-
-* `gkill` does **not** attempt to inspect or manage process trees; it only targets the PIDs returned by `pgrep` or passed explicitly.
-* When run as root, it can terminate **any** process that the OS allows; double‑check patterns and consider a dry‑run before forcing.
-* Processes that are in a zombie state or protected by special kernel mechanisms may remain even after `SIGKILL`.
-
-> [!WARNING]
-> Use with care on production systems. Signal‑based termination can cause data loss if applications are not designed to handle abrupt shutdown.
-
----
+The tests in `tests/gkill.bats` start processes of their own,
+from the stand-ins in `tests/support/bin`, and end only those:
+each one holds a marker of its test, which no other process holds.
+`make faults` plants each fault of `tests/faults/gkill.toml` in a worktree of HEAD,
+and fails where a test misses one.
 
 ## License
 
-This project is licensed under the [MIT License](./LICENSE).
-
----
-
-## Contributing
-
-Bug reports and pull requests are welcome.
-
-If you encounter edge cases (e.g. certain process trees, unusual init systems, or platform‑specific behavior), 
-please document how to reproduce the scenario so that `gkill` can remain robust and maintainable over time :innocent:
+MIT, see [LICENSE](LICENSE).
