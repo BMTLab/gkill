@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+
+# Stand in for the shell of an agent, which runs gkill -f with a pattern
+# that its own command line holds, and so do the command lines of its parents.
+#
+# Each level runs the next one, and the last level runs gkill.
+# A level that gkill spares prints that it survived,
+# and hands the status of gkill up to the level above.
+
+set -o errexit -o nounset -o pipefail
+
+#######################################
+# Run the next level, or gkill at the last one, then say that this level survived.
+#
+# Arguments:
+#   1: The number of levels above the one that runs gkill.
+#   2: The program of gkill.
+#   3: The pattern, which the command line of each level holds.
+#
+# Outputs:
+#   A line for each level that survived, the last level first, to stdout.
+#
+# Returns:
+#   The status of gkill.
+#######################################
+function main() {
+  local -ir levels_above="$1"
+  local -r program="$2"
+  local -r pattern="$3"
+  local -i status=0
+
+  if ((levels_above > 0)); then
+    "${BASH_SOURCE[0]}" "$((levels_above - 1))" "${program}" "${pattern}" || status=$?
+    printf 'level %d survived\n' "${levels_above}"
+
+    return "${status}"
+  fi
+
+  "${program}" -f "${pattern}" || status=$?
+  printf 'the shell that ran gkill survived\n'
+
+  return "${status}"
+}
+
+main "$@"
+
+### End

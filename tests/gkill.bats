@@ -1,0 +1,394 @@
+#!/usr/bin/env bats
+# shellcheck shell=bash
+
+# Test gkill.sh: the signals it sends, the processes it ends or spares, its usage and its codes.
+#
+# Each test ends only processes that it started itself, which hold a marker of their own,
+# so that no pattern reaches a process of the user, also when a fault is planted.
+# A test that could turn a value into a pattern runs gkill without -f.
+
+bats_require_minimum_version 1.11.0
+
+# shellcheck source=support/test-helper.bash
+source "${BATS_TEST_DIRNAME}/support/test-helper.bash"
+
+# region Setup
+
+# A test waits for gkill and for its processes; a hang ends after 30 s.
+# shellcheck disable=SC2034 # bats reads it.
+BATS_TEST_TIMEOUT=30
+
+#######################################
+# Give the test a sandbox, and source gkill.sh for its constants.
+#######################################
+function setup() {
+  sandbox_setup
+  source_gkill
+}
+
+#######################################
+# End each process that the test left running.
+#######################################
+function teardown() {
+  sandbox_teardown
+}
+
+# endregion Setup
+
+# region Escalation
+
+@test "a process that ignores TERM and INT gets TERM, then INT, then KILL" {
+  # Arrange
+  local pid=''
+  start_target pid stubborn TERM INT
+
+  # Act
+  run "${PROGRAM}" -f -t 1 "${pid}"
+
+  # Assert
+  assert_success
+  assert_target_log stubborn ready TERM INT
+  assert_process_ended "${pid}"
+}
+
+@test "a process that TERM ends gets no INT and no KILL" {
+  # Arrange
+  local pid=''
+  start_target pid obedient
+
+  # Act
+  run "${PROGRAM}" -f -v -t 1 "${pid}"
+
+  # Assert
+  assert_success
+  assert_process_ended "${pid}"
+  assert_output_contains 'TERM'
+  assert_output_lacks 'INT'
+  assert_output_lacks 'KILL'
+}
+
+@test "-t sets how long gkill waits after each signal before the next" {
+  # Arrange
+  local pid=''
+  local -i gap=0
+  start_target pid stubborn TERM INT
+
+  # Act
+  run "${PROGRAM}" -f -t2 "${pid}"
+  target_signal_gap gap stubborn TERM INT
+
+  # Assert
+  assert_success
+  # The gap is in microseconds: INT comes 2 s after TERM, and at least 5 s after it
+  # where gkill lost the value of -t. A slow machine only adds the checks of the wait
+  # to the gap, where a time of the whole run would add the start of gkill.
+  if ((gap < 1800000 || gap > 4500000)); then
+    fail_with_report "INT came $((gap / 1000)) ms after TERM, not about 2000"
+  fi
+}
+
+# endregion Escalation
+
+# region Targets
+
+@test "a PID ends that process and no other" {
+  # Arrange
+  local first_pid=''
+  local second_pid=''
+  start_target first_pid first
+  start_target second_pid second
+
+  # Act
+  run "${PROGRAM}" -f "${first_pid}"
+
+  # Assert
+  assert_success
+  assert_process_ended "${first_pid}"
+  assert_process_running "${second_pid}"
+}
+
+@test "a pattern ends every process whose command line matches it" {
+  # Arrange
+  local first_pid=''
+  local second_pid=''
+  start_target first_pid first
+  start_target second_pid second
+
+  # Act
+  run "${PROGRAM}" -f "${TEST_MARKER}"
+
+  # Assert
+  assert_success
+  assert_process_ended "${first_pid}"
+  assert_process_ended "${second_pid}"
+}
+
+@test "a pattern that no process matches fails with GK_ERR_NO_PROCESS" {
+  # Arrange: no process of this test runs, and only this test knows its marker.
+
+  # Act
+  run --separate-stderr "${PROGRAM}" -f "${TEST_MARKER}"
+
+  # Assert
+  assert_failure "${GK_ERR_NO_PROCESS}"
+  assert_stderr_contains "${TEST_MARKER}"
+}
+
+# endregion Targets
+
+# region Listing and dry run
+
+@test "without -f, gkill lists the targets, ends none and fails with GK_ERR_FORCE_REQUIRED" {
+  # Arrange
+  local pid=''
+  start_target pid listed
+
+  # Act
+  run --separate-stderr "${PROGRAM}" "${TEST_MARKER}"
+
+  # Assert
+  assert_failure "${GK_ERR_FORCE_REQUIRED}"
+  assert_lists_pid "${pid}"
+  assert_stderr_contains '-f'
+  assert_process_running "${pid}"
+  assert_target_log listed ready
+}
+
+#######################################
+# Check that a dry run lists the targets, sends them no signal and succeeds.
+#
+# Arguments:
+#   $@: The options of the run, -n among them.
+#######################################
+function a_dry_run_lists_the_targets_and_ends_none() {
+  # Arrange
+  local pid=''
+  start_target pid listed
+
+  # Act
+  run --separate-stderr "${PROGRAM}" "$@" "${TEST_MARKER}"
+
+  # Assert
+  assert_success
+  assert_lists_pid "${pid}"
+  assert_process_running "${pid}"
+  assert_target_log listed ready
+}
+
+bats_test_function --description '-n lists the targets, ends none and succeeds' \
+  -- a_dry_run_lists_the_targets_and_ends_none -n
+bats_test_function --description '-n with -f lists the targets, ends none and succeeds' \
+  -- a_dry_run_lists_the_targets_and_ends_none -f -n
+
+# endregion Listing and dry run
+
+# region Self-protection
+
+# The shells hold a marker of their own: the processes of bats that are no parents of gkill,
+# such as the tests that run at once, share the command line of a test,
+# so a pattern of that line would end them.
+@test "a pattern in the command lines of the asking shell and its parents leaves them running" {
+  # Arrange: asking-shell runs five levels, and the command line of each holds the marker.
+
+  # Act
+  run "${SUPPORT_DIRECTORY}/bin/asking-shell" 4 "${PROGRAM}" "${TEST_MARKER}"
+
+  # Assert
+  assert_failure "${GK_ERR_NO_PROCESS}"
+  assert_output_contains 'the shell that ran gkill survived'$'\n''level 1 survived'
+  assert_output_contains 'level 3 survived'$'\n''level 4 survived'
+}
+
+# endregion Self-protection
+
+# region Usage
+
+@test "--help prints the usage to stdout and succeeds" {
+  # Arrange: setup sources gkill.sh, which is all that help needs.
+
+  # Act
+  run --separate-stderr "${PROGRAM}" --help
+
+  # Assert
+  assert_success
+  assert_output_contains 'Usage:'
+  assert_stderr_empty
+}
+
+@test "-h prints the usage to stdout and succeeds" {
+  # Arrange: setup sources gkill.sh, which is all that help needs.
+
+  # Act
+  run --separate-stderr "${PROGRAM}" -h
+
+  # Assert
+  assert_success
+  assert_output_contains 'Usage:'
+  assert_stderr_empty
+}
+
+#######################################
+# Check that an option that gkill does not have fails with GK_ERR_USAGE and names it.
+#
+# Arguments:
+#   1: The option, short or long.
+#######################################
+function an_unknown_option_fails_and_names_it() {
+  # Arrange: gkill has no option -z and no option --bogus.
+
+  # Act
+  run --separate-stderr "${PROGRAM}" "$1" "${TEST_MARKER}"
+
+  # Assert
+  assert_failure "${GK_ERR_USAGE}"
+  assert_stderr_contains "$1"
+}
+
+bats_test_function --description 'an unknown option fails with GK_ERR_USAGE and names it' \
+  -- an_unknown_option_fails_and_names_it '-z'
+bats_test_function --description 'an unknown long option fails with GK_ERR_USAGE and names it' \
+  -- an_unknown_option_fails_and_names_it '--bogus'
+
+#######################################
+# Check that -t with a value that is no whole number of seconds fails with GK_ERR_USAGE.
+#
+# Arguments:
+#   1: The value.
+#######################################
+function a_timeout_that_is_no_whole_number_fails() {
+  # Arrange: the value has no form of a whole number.
+
+  # Act
+  run --separate-stderr "${PROGRAM}" -t "$1" "${TEST_MARKER}"
+
+  # Assert
+  assert_failure "${GK_ERR_USAGE}"
+}
+
+bats_test_function --description '-t with a word fails with GK_ERR_USAGE' \
+  -- a_timeout_that_is_no_whole_number_fails 'abc'
+bats_test_function --description '-t with a fraction fails with GK_ERR_USAGE' \
+  -- a_timeout_that_is_no_whole_number_fails '1.5'
+bats_test_function --description '-t with an empty value fails with GK_ERR_USAGE' \
+  -- a_timeout_that_is_no_whole_number_fails ''
+
+@test "a call without a PID or a pattern fails with GK_ERR_USAGE" {
+  # Arrange: the call names no PID and no pattern.
+
+  # Act
+  run --separate-stderr "${PROGRAM}"
+
+  # Assert
+  assert_failure "${GK_ERR_USAGE}"
+}
+
+@test "an empty PID or pattern fails with GK_ERR_USAGE" {
+  # Arrange: an empty pattern would match every process.
+
+  # Act
+  run --separate-stderr "${PROGRAM}" ''
+
+  # Assert
+  assert_failure "${GK_ERR_USAGE}"
+}
+
+# endregion Usage
+
+# region Output
+
+@test "in a pipe, the output holds no escape of the terminal" {
+  # Arrange: run hands gkill a pipe as its stdout, where a color is noise.
+  local pid=''
+  start_target pid obedient
+
+  # Act
+  run "${PROGRAM}" -f -v "${pid}"
+
+  # Assert
+  assert_success
+  assert_output_lacks $'\e'
+}
+
+# endregion Output
+
+# region Sourcing
+
+@test "sourced, gkill returns its status and leaves the shell running" {
+  # Arrange: a new bash sources gkill.sh, as an rc file of the user does.
+
+  # Act
+  run bash -c 'source "$1"; gkill --bogus; printf "the shell goes on after status %d\n" "$?"' \
+    bash "${PROGRAM}"
+
+  # Assert
+  assert_success
+  assert_output_contains "the shell goes on after status ${GK_ERR_USAGE}"
+}
+
+# endregion Sourcing
+
+# region Error model
+
+@test "a process that outlives KILL fails the run with GK_ERR_PARTIAL_FAILURE" {
+  # Arrange
+  local zombie_pid=''
+  start_zombie zombie_pid
+
+  # Act
+  run --separate-stderr "${PROGRAM}" -f -t 0 "${zombie_pid}"
+
+  # Assert
+  assert_failure "${GK_ERR_PARTIAL_FAILURE}"
+  assert_stderr_contains "${zombie_pid}"
+}
+
+@test "a missing pgrep fails with GK_ERR_MISSING_DEPENDENCY" {
+  # Arrange: a PATH of one folder, which holds bash and no pgrep.
+  local bash_path=''
+  bash_path="$(command -v bash)"
+  ln -s -- "${bash_path}" "${FAKE_BIN}/bash"
+
+  # Act
+  run --separate-stderr env PATH="${FAKE_BIN}" "${PROGRAM}" -n "${TEST_MARKER}"
+
+  # Assert
+  assert_failure "${GK_ERR_MISSING_DEPENDENCY}"
+  assert_stderr_contains 'pgrep'
+}
+
+#######################################
+# Check that an exit code keeps the number that scripts and the README know it by.
+#
+# Arguments:
+#   1: The name of the constant.
+#   2: Its public number.
+#######################################
+function an_exit_code_keeps_its_public_number() {
+  # Arrange: a new bash sources gkill.sh, which sets the constant.
+
+  # Act
+  run bash -c 'source "$1"; printf "%s\n" "${!2}"' bash "${PROGRAM}" "$1"
+
+  # Assert
+  assert_success
+  if [[ "${output}" != "$2" ]]; then
+    fail_with_report "$1 is ${output}, not $2"
+  fi
+}
+
+bats_test_function --description 'GK_ERR_GENERAL is 1' \
+  -- an_exit_code_keeps_its_public_number GK_ERR_GENERAL 1
+bats_test_function --description 'GK_ERR_USAGE is 2' \
+  -- an_exit_code_keeps_its_public_number GK_ERR_USAGE 2
+bats_test_function --description 'GK_ERR_NO_PROCESS is 3' \
+  -- an_exit_code_keeps_its_public_number GK_ERR_NO_PROCESS 3
+bats_test_function --description 'GK_ERR_PARTIAL_FAILURE is 4' \
+  -- an_exit_code_keeps_its_public_number GK_ERR_PARTIAL_FAILURE 4
+bats_test_function --description 'GK_ERR_MISSING_DEPENDENCY is 5' \
+  -- an_exit_code_keeps_its_public_number GK_ERR_MISSING_DEPENDENCY 5
+bats_test_function --description 'GK_ERR_FORCE_REQUIRED is 6' \
+  -- an_exit_code_keeps_its_public_number GK_ERR_FORCE_REQUIRED 6
+
+# endregion Error model
+
+### End

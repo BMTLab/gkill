@@ -1,0 +1,537 @@
+# shellcheck shell=bash
+# shellcheck disable=SC2034 # The tests read the paths, the marker and the folders of the sandbox.
+
+# Give each test of gkill a scratch home, processes for gkill to end,
+# a marker that only those processes hold, and assertions on a run.
+#
+# Every test file sources it under a `# shellcheck source=` line, rather than with `load`,
+# so that ShellCheck follows it into gkill.sh and sees what the tests read.
+# The processes are children of the test, which bash reaps as soon as they end,
+# and teardown ends each one that a test left running.
+
+# region Paths
+
+REPOSITORY_ROOT="$(readlink -f -- "${BASH_SOURCE[0]%/*}/../..")"
+readonly REPOSITORY_ROOT
+readonly SUPPORT_DIRECTORY="${REPOSITORY_ROOT}/tests/support"
+readonly PROGRAM="${REPOSITORY_ROOT}/gkill.sh"
+# How long a helper waits for a stand-in to get ready, in steps of 50 ms: 5 s.
+readonly READY_ATTEMPTS=100
+
+# endregion Paths
+
+# region Sandbox
+
+#######################################
+# Give the test a home, the folders of XDG, a TMPDIR and a folder of stand-ins of its own,
+# a marker for its processes, and an environment that no setting of the user reaches.
+#
+# Globals:
+#   FAKE_HOME: Set to the scratch home, which HOME names too.
+#   FAKE_BIN: Set to an empty folder for stand-ins, which comes first on PATH.
+#   TEST_MARKER: Set to a word that no process outside this test holds in its command line,
+#     so that a pattern of gkill reaches the processes of this test alone.
+#   TARGET_PIDS: Set to an empty list of the processes that teardown ends.
+#   HOME, XDG_CONFIG_HOME, XDG_CACHE_HOME, XDG_DATA_HOME, XDG_STATE_HOME,
+#   XDG_RUNTIME_DIR, TMPDIR, PATH: Exported for the scratch home.
+#   GIT_CONFIG_GLOBAL, GIT_CONFIG_NOSYSTEM: Exported, so that git reads no config.
+#   NO_COLOR, LC_*: Unset, so that a setting of the shell of the user changes no output.
+#   LANG, TZ: Exported as a UTF-8 locale and UTC.
+#######################################
+function sandbox_setup() {
+  FAKE_HOME="${BATS_TEST_TMPDIR}/home"
+  FAKE_BIN="${BATS_TEST_TMPDIR}/bin"
+  # $$ tells the tests that run at once apart, and RANDOM the runs of bats.
+  TEST_MARKER="gkill-test-$$-${RANDOM}${RANDOM}"
+  TARGET_PIDS=()
+  export HOME="${FAKE_HOME}"
+  # A program that reads a folder of XDG from the environment stays in the home too.
+  export XDG_CONFIG_HOME="${FAKE_HOME}/.config"
+  export XDG_CACHE_HOME="${FAKE_HOME}/.cache"
+  export XDG_DATA_HOME="${FAKE_HOME}/.local/share"
+  export XDG_STATE_HOME="${FAKE_HOME}/.local/state"
+  # The runtime folder lies outside the home, as /run/user/UID does.
+  export XDG_RUNTIME_DIR="${BATS_TEST_TMPDIR}/run"
+  export TMPDIR="${BATS_TEST_TMPDIR}"
+  export PATH="${FAKE_BIN}:${PATH}"
+  # GIT_CONFIG_GLOBAL wins over HOME, where the environment of the user sets it.
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  # The shell of an agent exports NO_COLOR, and a desktop session sets LC_* apart from LANG.
+  unset NO_COLOR "${!LC_@}"
+  export LANG=C.UTF-8 TZ=UTC
+
+  mkdir -p -- "${FAKE_HOME}" "${FAKE_BIN}"
+  # A session has its runtime folder from the start, and only its user may enter it.
+  mkdir -m 0700 -- "${XDG_RUNTIME_DIR}"
+  set -o nounset
+}
+
+#######################################
+# Turn nounset off, then end each process that the test left running.
+#
+# bats 1.14.0 reads BATS_killer_pid, a local of its bats_perform_test,
+# in the EXIT trap of a test that failed under BATS_TEST_TIMEOUT:
+# under nounset, that trap dies, and bats drops the test from its report.
+#
+# Globals:
+#   TARGET_PIDS: The processes to end.
+#######################################
+function sandbox_teardown() {
+  set +o nounset
+  stop_targets
+}
+
+# endregion Sandbox
+
+# region Program under test
+
+#######################################
+# Source gkill.sh for its constants and its function,
+# then turn on the options of its guard, so that gkill runs as it does for real.
+#######################################
+function source_gkill() {
+  # shellcheck source=../../gkill.sh
+  source "${PROGRAM}"
+  set -o nounset -o pipefail
+  shopt -s inherit_errexit
+}
+
+# endregion Program under test
+
+# region Processes
+
+#######################################
+# Start target-process in the background, and wait until its traps are set.
+#
+# Arguments:
+#   1: The name of a variable of the caller, which gets the PID.
+#   2: The name of the process, which its log and its command line hold after TEST_MARKER.
+#   3...: The signals that it writes down and ignores, such as TERM INT.
+#
+# Globals:
+#   TEST_MARKER, BATS_TEST_TMPDIR: Read for the path of its log.
+#   TARGET_PIDS: Extended with its PID, which teardown ends.
+#
+# Outputs:
+#   The PID, to the variable that $1 names.
+#
+# Returns:
+#   1 when the arguments are wrong, or when the process is not ready within 5 s.
+#######################################
+function start_target() {
+  if (($# < 2)); then
+    printf 'start_target: needs a variable and a name, not %d arguments\n' "$#" >&2
+
+    return 1
+  fi
+
+  local -n _target_pid_ref=$1
+  local -r name="$2"
+  shift 2
+  local -r log="${BATS_TEST_TMPDIR}/${TEST_MARKER}-${name}.log"
+  local -i attempt=0
+
+  # A job of a shell without job control starts with INT ignored, which bash cannot trap,
+  # so env gives INT its default back. The process closes the descriptors of bats,
+  # which would wait for it otherwise.
+  env --default-signal=INT "${SUPPORT_DIRECTORY}/bin/target-process" "${log}" "$@" \
+    </dev/null >/dev/null 2>&1 3>&- &
+  _target_pid_ref="$!"
+  TARGET_PIDS+=("${_target_pid_ref}")
+
+  # The first line of the log, ready, comes once the traps are set.
+  while [[ ! -s "${log}" ]]; do
+    if ((attempt >= READY_ATTEMPTS)); then
+      printf 'start_target: %s is not ready after 5 s\n' "${name}" >&2
+
+      return 1
+    fi
+
+    sleep 0.05
+    attempt=$((attempt + 1))
+  done
+}
+
+#######################################
+# Start zombie-parent in the background, and wait until its child is a zombie.
+#
+# Arguments:
+#   1: The name of a variable of the caller, which gets the PID of the zombie.
+#
+# Globals:
+#   BATS_TEST_TMPDIR: Read for the file of the PID.
+#   TARGET_PIDS: Extended with the PID of the parent, which teardown ends.
+#
+# Outputs:
+#   The PID of the zombie, to the variable that $1 names.
+#
+# Returns:
+#   1 when the argument is missing, or when no zombie is there within 5 s.
+#######################################
+function start_zombie() {
+  if (($# != 1)); then
+    printf 'start_zombie: needs a variable, not %d arguments\n' "$#" >&2
+
+    return 1
+  fi
+
+  local -n _zombie_pid_ref=$1
+  local -r pid_file="${BATS_TEST_TMPDIR}/zombie.pid"
+  local state=''
+  local -i attempt=0
+
+  "${SUPPORT_DIRECTORY}/bin/zombie-parent" "${pid_file}" </dev/null >/dev/null 2>&1 3>&- &
+  TARGET_PIDS+=("$!")
+
+  while true; do
+    if [[ -s "${pid_file}" ]]; then
+      _zombie_pid_ref="$(<"${pid_file}")"
+      # ps fails for a PID that is gone, and the loop then waits again.
+      state="$(ps -o stat= -p "${_zombie_pid_ref}")" || state=''
+
+      if [[ "${state}" == *Z* ]]; then
+        return 0
+      fi
+    fi
+
+    if ((attempt >= READY_ATTEMPTS)); then
+      printf 'start_zombie: no zombie after 5 s\n' >&2
+
+      return 1
+    fi
+
+    sleep 0.05
+    attempt=$((attempt + 1))
+  done
+}
+
+#######################################
+# End each process that a test started and left running, and reap it.
+#
+# Globals:
+#   TARGET_PIDS: The processes to end.
+#######################################
+function stop_targets() {
+  local pid=''
+
+  for pid in "${TARGET_PIDS[@]}"; do
+    # A process that gkill ended already makes kill and wait fail, which is fine.
+    kill -KILL "${pid}" 2>/dev/null || true
+    wait "${pid}" 2>/dev/null || true
+  done
+}
+
+# endregion Processes
+
+# region Assertions
+
+#######################################
+# Assert that the last run succeeded.
+#
+# Globals:
+#   status: The status of the last run.
+#######################################
+function assert_success() {
+  if ((status != 0)); then
+    fail_with_report "expected success, got status ${status}"
+  fi
+}
+
+#######################################
+# Assert that the last run failed with a given status.
+#
+# Arguments:
+#   1: The status, such as ${GK_ERR_USAGE}.
+#
+# Globals:
+#   status: The status of the last run.
+#######################################
+function assert_failure() {
+  if (($# != 1)); then
+    printf 'assert_failure: needs a status, not %d arguments\n' "$#" >&2
+
+    return 1
+  fi
+
+  local -ir expected="$1"
+
+  if ((status != expected)); then
+    fail_with_report "expected status ${expected}, got ${status}"
+  fi
+}
+
+#######################################
+# Assert that the output of the last run contains a fragment.
+#
+# Arguments:
+#   1: The fragment, which may span lines.
+#
+# Globals:
+#   output: The output of the last run.
+#######################################
+function assert_output_contains() {
+  if (($# != 1)); then
+    printf 'assert_output_contains: needs a fragment, not %d arguments\n' "$#" >&2
+
+    return 1
+  fi
+
+  local -r fragment="$1"
+
+  if [[ "${output}" != *"${fragment}"* ]]; then
+    fail_with_report "output lacks: ${fragment}"
+  fi
+}
+
+#######################################
+# Assert that the output of the last run does not contain a fragment.
+#
+# Arguments:
+#   1: The fragment, which may span lines.
+#
+# Globals:
+#   output: The output of the last run.
+#######################################
+function assert_output_lacks() {
+  if (($# != 1)); then
+    printf 'assert_output_lacks: needs a fragment, not %d arguments\n' "$#" >&2
+
+    return 1
+  fi
+
+  local -r fragment="$1"
+
+  if [[ "${output}" == *"${fragment}"* ]]; then
+    fail_with_report "output holds: ${fragment}"
+  fi
+}
+
+#######################################
+# Assert that the stderr of the last run, under run --separate-stderr, contains a fragment.
+#
+# Arguments:
+#   1: The fragment, which may span lines.
+#
+# Globals:
+#   stderr: The stderr of the last run.
+#######################################
+function assert_stderr_contains() {
+  if (($# != 1)); then
+    printf 'assert_stderr_contains: needs a fragment, not %d arguments\n' "$#" >&2
+
+    return 1
+  fi
+
+  local -r fragment="$1"
+
+  if [[ "${stderr}" != *"${fragment}"* ]]; then
+    fail_with_report "stderr lacks: ${fragment}"
+  fi
+}
+
+#######################################
+# Assert that the last run, under run --separate-stderr, wrote nothing to stderr.
+#
+# Globals:
+#   stderr: The stderr of the last run.
+#######################################
+function assert_stderr_empty() {
+  if [[ -n "${stderr}" ]]; then
+    fail_with_report "stderr holds: ${stderr}"
+  fi
+}
+
+#######################################
+# Assert that a line of the output of the last run starts with a PID,
+# as a row of the table of targets does.
+#
+# Arguments:
+#   1: The PID.
+#
+# Globals:
+#   output: The output of the last run.
+#######################################
+function assert_lists_pid() {
+  if (($# != 1)) || [[ ! "$1" =~ ^[0-9]+$ ]]; then
+    printf 'assert_lists_pid: needs a PID, not: %s\n' "$*" >&2
+
+    return 1
+  fi
+
+  # A row starts the output or follows a newline, with spaces before the PID.
+  local -r row_pattern=$'(^|\n) *'"$1 "
+
+  if [[ ! "${output}" =~ ${row_pattern} ]]; then
+    fail_with_report "no row of PID $1"
+  fi
+}
+
+#######################################
+# Assert that a process runs, and is no zombie.
+#
+# Arguments:
+#   1: The PID.
+#######################################
+function assert_process_running() {
+  if (($# != 1)) || [[ ! "$1" =~ ^[0-9]+$ ]]; then
+    printf 'assert_process_running: needs a PID, not: %s\n' "$*" >&2
+
+    return 1
+  fi
+
+  local state=''
+
+  if ! state="$(ps -o stat= -p "$1")"; then
+    fail_with_report "PID $1 has ended"
+  fi
+
+  if [[ "${state}" == *Z* ]]; then
+    fail_with_report "PID $1 is a zombie"
+  fi
+}
+
+#######################################
+# Assert that a process has ended: it is gone, or a zombie that bash has not reaped yet.
+#
+# Arguments:
+#   1: The PID.
+#######################################
+function assert_process_ended() {
+  if (($# != 1)) || [[ ! "$1" =~ ^[0-9]+$ ]]; then
+    printf 'assert_process_ended: needs a PID, not: %s\n' "$*" >&2
+
+    return 1
+  fi
+
+  local state=''
+
+  # ps fails for a PID that is gone.
+  state="$(ps -o stat= -p "$1")" || return 0
+
+  if [[ "${state}" != *Z* ]]; then
+    fail_with_report "PID $1 still runs"
+  fi
+}
+
+#######################################
+# Assert that the log of a target-process holds these lines, and no other.
+#
+# Arguments:
+#   1: The name of the process, as start_target got it.
+#   2...: The lines, such as ready TERM INT.
+#
+# Globals:
+#   TEST_MARKER, BATS_TEST_TMPDIR: Read for the path of the log.
+#######################################
+function assert_target_log() {
+  if (($# < 2)); then
+    printf 'assert_target_log: needs a name and the lines, not %d arguments\n' "$#" >&2
+
+    return 1
+  fi
+
+  local -r log="${BATS_TEST_TMPDIR}/${TEST_MARKER}-$1.log"
+  shift
+  local expected=''
+  local actual=''
+
+  printf -v expected '%s\n' "$@"
+  # read ends at the end of the file with status 1, and keeps every newline.
+  IFS= read -r -d '' actual <"${log}" || true
+
+  if [[ "${actual}" != "${expected}" ]]; then
+    fail_with_report "the log of the target holds:"$'\n'"${actual}"
+  fi
+}
+
+#######################################
+# Read the time between two signals that a target-process wrote down.
+#
+# Arguments:
+#   1: The name of a variable of the caller, which gets the microseconds.
+#   2: The name of the process, as start_target got it.
+#   3: The first signal, such as TERM.
+#   4: The second signal, such as INT.
+#
+# Globals:
+#   TEST_MARKER, BATS_TEST_TMPDIR: Read for the path of the times.
+#
+# Outputs:
+#   The microseconds from the first signal to the second, to the variable that $1 names.
+#
+# Returns:
+#   1 when the arguments are wrong, or when the process wrote no time of a signal.
+#######################################
+function target_signal_gap() {
+  if (($# != 4)); then
+    printf 'target_signal_gap: needs a variable, a name and two signals, not %d arguments\n' "$#" >&2
+
+    return 1
+  fi
+
+  local -n _gap_ref=$1
+  local -r times="${BATS_TEST_TMPDIR}/${TEST_MARKER}-$2.log.times"
+  local -r first_signal="$3"
+  local -r second_signal="$4"
+  local signal=''
+  local time=''
+  local first_time=''
+  local second_time=''
+
+  while read -r signal time; do
+    if [[ "${signal}" == "${first_signal}" && -z "${first_time}" ]]; then
+      first_time="${time}"
+    fi
+
+    if [[ "${signal}" == "${second_signal}" && -z "${second_time}" ]]; then
+      second_time="${time}"
+    fi
+  done <"${times}"
+
+  if [[ ! "${first_time}" =~ ^[0-9]+$ || ! "${second_time}" =~ ^[0-9]+$ ]]; then
+    printf 'target_signal_gap: %s wrote no time of %s and %s\n' "$2" "${first_signal}" "${second_signal}" >&2
+
+    return 1
+  fi
+
+  _gap_ref=$((10#${second_time} - 10#${first_time}))
+}
+
+#######################################
+# Report a failed assertion with the whole run, and fail the test.
+#
+# Arguments:
+#   1: What went wrong.
+#
+# Globals:
+#   status, output: The status and the output of the last run.
+#
+# Outputs:
+#   The report to stderr, which bats shows for a failed test.
+#
+# Returns:
+#   1, always.
+#######################################
+function fail_with_report() {
+  if (($# != 1)); then
+    printf 'fail_with_report: needs a message, not %d arguments\n' "$#" >&2
+
+    return 1
+  fi
+
+  local -r message="$1"
+
+  {
+    printf -- '-- %s --\n' "${message}"
+    printf 'status: %s\n' "${status:-}"
+    printf 'output:\n%s\n' "${output:-}"
+    printf 'stderr:\n%s\n' "${stderr:-}"
+    printf -- '--\n'
+  } >&2
+
+  return 1
+}
+
+# endregion Assertions
+
+### End

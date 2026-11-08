@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+
+# Stand in for a parent that never reaps its child, so that the child stays a zombie,
+# a process that no signal can end.
+#
+# A test starts it in the background, reads the PID of the child from a file,
+# and ends this parent in teardown, which hands the zombie to init to reap.
+
+set -o errexit -o nounset -o pipefail
+
+#######################################
+# Start a short child, write its PID, and become a sleep that never reaps it.
+#
+# Arguments:
+#   1: The file for the PID of the child.
+#
+# Outputs:
+#   The PID of the child, to the file.
+#######################################
+function main() {
+  local -r pid_file="$1"
+
+  # The child outlives the exec below, and sleep never waits for a child,
+  # so once the child ends, it stays a zombie until this process ends.
+  sleep 0.2 &
+  printf '%s\n' "$!" >"${pid_file}"
+  exec sleep 120
+}
+
+main "$@"
+
+### End

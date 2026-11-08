@@ -1,0 +1,27 @@
+# tests/.shellcheckrc
+#
+# ShellCheck reads only the nearest .shellcheckrc,
+# so this file holds every check of the tests, as ~/.config/shellcheckrc of the maintainer has them,
+# and the exceptions that a suite of bats needs by design.
+
+shell=bash
+external-sources=true
+source-path=SCRIPTDIR
+# A test sources support/test-helper.bash, which sources gkill.sh as ../../gkill.sh.
+# Inside the module, SCRIPTDIR stays the folder of the test file,
+# so ShellCheck finds gkill.sh only through support/;
+# without this line, it skips gkill.sh and says nothing.
+source-path=SCRIPTDIR/support
+# Every optional check, so that a new version of ShellCheck brings its new ones in.
+enable=all
+# check-set-e-suppressed (SC2310) flags each function in an if or before ||,
+# where errexit is off. The error model of bash.md puts the fail helper
+# and a yes-or-no function there on purpose, and each handles its own failures.
+disable=SC2310
+
+# SC2030, SC2031: ShellCheck models each @test as a subshell
+# and flags the output, the status and the stderr that run of bats sets.
+disable=SC2030,SC2031
+
+# SC2154: bats defines output, status, stderr and BATS_* at run time.
+disable=SC2154

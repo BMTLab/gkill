@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+
+# Stand in for a process that gkill ends: wait without a child,
+# and write each signal that the arguments name into the log, instead of ending.
+#
+# A test starts it in the background and reads its log:
+# the first line, ready, says that its traps are set,
+# and each next line names a signal that came, in order.
+# The file of the log with .times after its name gets each signal with its time,
+# in microseconds, so that a test reads the gap between two signals.
+# A signal that the arguments do not name keeps its default action,
+# so TERM ends it unless the arguments name TERM, and nothing stops KILL.
+
+set -o errexit -o nounset -o pipefail
+
+#######################################
+# Write down and ignore the named signals, then wait for ever.
+#
+# Arguments:
+#   1: The log, whose path also stands in the command line,
+#      where a pattern of gkill finds it.
+#   2...: The signals to write down and ignore, such as TERM INT.
+#
+# Outputs:
+#   ready, then the name of each signal that came, one a line, to the log;
+#   each signal and its time in microseconds, one a line, to the log with .times.
+#######################################
+function main() {
+  local -r log="$1"
+  shift
+  local -r fifo="${log}.fifo"
+  local signal=''
+  local -i fifo_descriptor=0
+
+  for signal in "$@"; do
+    # The trap takes the name and the log as they are now, and the time as it runs.
+    # shellcheck disable=SC2064
+    trap "printf '%s\n' ${signal@Q} >>${log@Q}; printf '%s %s\n' ${signal@Q} \"\${EPOCHREALTIME//[!0-9]/}\" >>${log@Q}.times" "${signal}"
+  done
+
+  # A FIFO that this process holds open for reading and writing
+  # never gets data and never ends, so read waits on it without a child,
+  # and bash runs the trap of a signal at once.
+  mkfifo -- "${fifo}"
+  exec {fifo_descriptor}<>"${fifo}"
+  printf 'ready\n' >>"${log}"
+
+  while true; do
+    # A signal with a trap ends the read early, and the loop waits again.
+    read -r -u "${fifo_descriptor}" _ || true
+  done
+}
+
+main "$@"
+
+### End

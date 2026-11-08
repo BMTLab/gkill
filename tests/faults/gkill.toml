@@ -1,0 +1,386 @@
+# tests/faults/gkill.toml
+#
+# The faults that tests/gkill.bats must catch,
+# each planted alone in gkill.sh by plant-faults, as the skill planting-faults says.
+# No planted fault lets gkill -f reach a process outside its test:
+# a fault narrows a match, skips a step, breaks a decision,
+# or ends more of the processes that its own test started.
+# No filter starts with a dash, which bats would read as options of its own.
+
+[[fault]]
+name = "the second signal is TERM again, not INT"
+file = "gkill.sh"
+old = '''
+    "$pid_to_kill" 2 'SIGINT' "$timeout_per_signal_seconds" \
+'''
+new = '''
+    "$pid_to_kill" 15 'SIGINT' "$timeout_per_signal_seconds" \
+'''
+tests = "tests/gkill.bats"
+filter = "gets TERM, then INT, then KILL"
+
+[[fault]]
+name = "no KILL after INT"
+file = "gkill.sh"
+old = '''
+  kill -9 "$pid_to_kill" 2> /dev/null
+'''
+new = '''
+  : "$pid_to_kill"
+'''
+tests = "tests/gkill.bats"
+filter = "gets TERM, then INT, then KILL"
+
+[[fault]]
+name = "a TERM that ends the process still goes on to INT and KILL"
+file = "gkill.sh"
+old = '''
+  if __gk_attempt_signal_step \
+    "$pid_to_kill" 15 'SIGTERM' "$timeout_per_signal_seconds" \
+    "$enable_verbose_logging" "$color_green"; then
+    return 0
+  fi
+'''
+new = '''
+  __gk_attempt_signal_step \
+    "$pid_to_kill" 15 'SIGTERM' "$timeout_per_signal_seconds" \
+    "$enable_verbose_logging" "$color_green" || true
+'''
+tests = "tests/gkill.bats"
+filter = "a process that TERM ends gets no INT and no KILL"
+
+[[fault]]
+name = "-t counts its seconds as half seconds"
+file = "gkill.sh"
+old = '''
+  local -ir max_cycles=$((timeout_limit_seconds * 2))
+'''
+new = '''
+  local -ir max_cycles=$((timeout_limit_seconds * 1))
+'''
+tests = "tests/gkill.bats"
+filter = "sets how long gkill waits after each signal"
+
+[[fault]]
+name = "a PID that runs is not taken"
+file = "gkill.sh"
+old = '''
+    if __gk_process_exists "$search_query_string"; then
+      _resolved_pids_array+=("$search_query_string")
+
+      return 0
+    fi
+'''
+new = '''
+    if __gk_process_exists "$search_query_string"; then
+      return 1
+    fi
+'''
+tests = "tests/gkill.bats"
+filter = "a PID ends that process and no other"
+
+[[fault]]
+name = "a pattern keeps only its last match"
+file = "gkill.sh"
+old = '''
+      _resolved_pids_array+=("$current_pid_item")
+'''
+new = '''
+      _resolved_pids_array=("$current_pid_item")
+'''
+tests = "tests/gkill.bats"
+filter = "a pattern ends every process"
+
+[[fault]]
+name = "a pattern that matches nothing counts as found"
+file = "gkill.sh"
+old = '''
+  if [[ ${#_resolved_pids_array[@]} -gt 0 ]]; then
+    return 0
+  fi
+
+  return 1
+'''
+new = '''
+  if [[ ${#_resolved_pids_array[@]} -gt 0 ]]; then
+    return 0
+  fi
+
+  return 0
+'''
+tests = "tests/gkill.bats"
+filter = "a pattern that no process matches"
+
+[[fault]]
+name = "without -f, gkill ends the targets"
+file = "gkill.sh"
+old = '''
+  if [[ $is_force_mode == false ]]; then
+'''
+new = '''
+  if [[ $is_force_mode == never ]]; then
+'''
+tests = "tests/gkill.bats"
+filter = "without -f, gkill lists the targets"
+
+[[fault]]
+name = "-n does not stop the run before the signals"
+file = "gkill.sh"
+old = '''
+  if [[ $is_dry_run_mode == true ]]; then
+'''
+new = '''
+  if [[ $is_dry_run_mode == never ]]; then
+'''
+tests = "tests/gkill.bats"
+filter = "n (with -f )?lists the targets, ends none and succeeds"
+
+[[fault]]
+name = "gkill skips none of its parents"
+file = "gkill.sh"
+old = '''
+      if __gk_should_skip_pid ancestor_pids_array "$current_pid_item"; then
+'''
+new = '''
+      if false; then
+'''
+tests = "tests/gkill.bats"
+filter = "the asking shell and its parents"
+
+[[fault]]
+name = "the walk up the parents stops at gkill itself"
+file = "gkill.sh"
+old = '''
+    current_pid="$parent_pid"
+'''
+new = '''
+    current_pid=''
+'''
+tests = "tests/gkill.bats"
+filter = "the asking shell and its parents"
+
+[[fault]]
+name = "help prints no usage"
+file = "gkill.sh"
+old = '''
+  if [[ $is_help_requested == true ]]; then
+    __gk_usage
+'''
+new = '''
+  if [[ $is_help_requested == true ]]; then
+'''
+tests = "tests/gkill.bats"
+filter = "prints the usage to stdout and succeeds"
+
+[[fault]]
+name = "an unknown short option is skipped"
+file = "gkill.sh"
+old = '''
+      \?)
+        __gk_error "Invalid option: -$OPTARG" \
+          "$GK_ERR_USAGE" \
+          || return "$?"
+        ;;
+'''
+new = '''
+      \?)
+        ;;
+'''
+tests = "tests/gkill.bats"
+filter = "an unknown option fails"
+
+[[fault]]
+name = "any long option asks for help"
+file = "gkill.sh"
+old = '''
+        if [[ "${OPTARG}" != 'help' ]]; then
+          __gk_error "Invalid option: --${OPTARG}" "${GK_ERR_USAGE}" \
+            || return "$?"
+        fi
+'''
+new = '''
+'''
+tests = "tests/gkill.bats"
+filter = "an unknown long option fails"
+
+[[fault]]
+name = "-t takes any value"
+file = "gkill.sh"
+old = '''
+        if [[ ! $current_option_arg =~ ^[0-9]+$ ]]; then
+          __gk_error 'Timeout must be an integer.' "$GK_ERR_USAGE" \
+            || return "$?"
+        fi
+'''
+new = '''
+'''
+tests = "tests/gkill.bats"
+filter = "with (a word|a fraction|an empty value) fails"
+
+[[fault]]
+name = "a call without a PID or a pattern goes on"
+file = "gkill.sh"
+old = '''
+  if [[ $# -eq 0 ]]; then
+    __gk_error 'No PID or process name specified.' \
+      "$GK_ERR_USAGE" \
+      || return "$?"
+  fi
+'''
+new = '''
+'''
+tests = "tests/gkill.bats"
+filter = "a call without a PID or a pattern"
+
+[[fault]]
+name = "an empty pattern goes on"
+file = "gkill.sh"
+old = '''
+  if [[ -z $_search_query ]]; then
+    __gk_error 'PID or process name cannot be empty.' \
+      "$GK_ERR_USAGE" \
+      || return "$?"
+  fi
+'''
+new = '''
+'''
+tests = "tests/gkill.bats"
+filter = "an empty PID or pattern"
+
+[[fault]]
+name = "a pipe gets colors"
+file = "gkill.sh"
+old = '''
+  [[ -z "${NO_COLOR:-}" && -t 1 ]]
+'''
+new = '''
+  [[ -z "${NO_COLOR:-}" ]]
+'''
+tests = "tests/gkill.bats"
+filter = "in a pipe, the output holds no escape"
+
+[[fault]]
+name = "sourced, gkill exits the shell on a failure"
+file = "gkill.sh"
+old = '''
+  if [[ $GK_SCRIPT_SOURCED == true ]]; then
+    return "$code"
+'''
+new = '''
+  if [[ $GK_SCRIPT_SOURCED == never ]]; then
+    return "$code"
+'''
+tests = "tests/gkill.bats"
+filter = "sourced, gkill returns its status"
+
+[[fault]]
+name = "a process that outlives KILL counts as ended"
+file = "gkill.sh"
+old = '''
+    "${pid_to_kill}" >&2
+
+  return 1
+'''
+new = '''
+    "${pid_to_kill}" >&2
+
+  return 0
+'''
+tests = "tests/gkill.bats"
+filter = "a process that outlives KILL"
+
+[[fault]]
+name = "a missing pgrep goes unnoticed"
+file = "gkill.sh"
+old = '''
+  if ! command -v pgrep > /dev/null 2>&1; then
+'''
+new = '''
+  if false; then
+'''
+tests = "tests/gkill.bats"
+filter = "a missing pgrep"
+
+[[fault]]
+name = "GK_ERR_GENERAL moves to 10"
+file = "gkill.sh"
+old = '''
+  readonly GK_ERR_GENERAL=1
+'''
+new = '''
+  readonly GK_ERR_GENERAL=10
+'''
+tests = "tests/gkill.bats"
+filter = "GK_ERR_GENERAL is 1"
+
+[[fault]]
+name = "GK_ERR_USAGE moves to 10"
+file = "gkill.sh"
+old = '''
+  readonly GK_ERR_USAGE=2
+'''
+new = '''
+  readonly GK_ERR_USAGE=10
+'''
+tests = "tests/gkill.bats"
+filter = "GK_ERR_USAGE is 2"
+
+[[fault]]
+name = "GK_ERR_NO_PROCESS moves to 20"
+file = "gkill.sh"
+old = '''
+  readonly GK_ERR_NO_PROCESS=3
+'''
+new = '''
+  readonly GK_ERR_NO_PROCESS=20
+'''
+tests = "tests/gkill.bats"
+filter = "GK_ERR_NO_PROCESS is 3"
+
+[[fault]]
+name = "GK_ERR_PARTIAL_FAILURE moves to 30"
+file = "gkill.sh"
+old = '''
+  readonly GK_ERR_PARTIAL_FAILURE=4
+'''
+new = '''
+  readonly GK_ERR_PARTIAL_FAILURE=30
+'''
+tests = "tests/gkill.bats"
+filter = "GK_ERR_PARTIAL_FAILURE is 4"
+
+[[fault]]
+name = "GK_ERR_MISSING_DEPENDENCY moves to 40"
+file = "gkill.sh"
+old = '''
+  readonly GK_ERR_MISSING_DEPENDENCY=5
+'''
+new = '''
+  readonly GK_ERR_MISSING_DEPENDENCY=40
+'''
+tests = "tests/gkill.bats"
+filter = "GK_ERR_MISSING_DEPENDENCY is 5"
+
+[[fault]]
+name = "GK_ERR_FORCE_REQUIRED moves to 50"
+file = "gkill.sh"
+old = '''
+  readonly GK_ERR_FORCE_REQUIRED=6
+'''
+new = '''
+  readonly GK_ERR_FORCE_REQUIRED=50
+'''
+tests = "tests/gkill.bats"
+filter = "GK_ERR_FORCE_REQUIRED is 6"
+
+[[fault]]
+name = "the value of -t is lost"
+file = "gkill.sh"
+old = '''
+        _timeout_seconds="$current_option_arg"
+'''
+new = '''
+        :
+'''
+tests = "tests/gkill.bats"
+filter = "sets how long gkill waits after each signal"
