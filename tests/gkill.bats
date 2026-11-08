@@ -365,6 +365,17 @@ bats_test_function --description 'the value of -t at the end of a bundle leaves 
   assert_stderr_contains 'gkill: pgrep cannot read the pattern: ['
 }
 
+@test "a word after the PID or the pattern fails with GK_ERR_USAGE" {
+  # Arrange: a pattern with a space that lost its quotes, as vite --port 5173.
+
+  # Act
+  run --separate-stderr "${PROGRAM}" -n "${TEST_MARKER}" --port 5173
+
+  # Assert
+  assert_failure "${GK_ERR_USAGE}"
+  assert_stderr_contains 'quote a pattern that holds spaces'
+}
+
 @test "a call without a PID or a pattern fails with GK_ERR_USAGE" {
   # Arrange: the call names no PID and no pattern.
 

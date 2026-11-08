@@ -86,8 +86,8 @@ Options:
 PID or PATTERN:
   A PID that runs names that process. Anything else is an extended regular
   expression, which pgrep -f matches against whole command lines, so quote it,
-  as 'vite --port 5173'. 'ge*' means g and any number of e; 'ge.*' means ge
-  and anything after it.
+  as 'vite --port 5173': a word after it is an error.
+  'ge*' means g and any number of e; 'ge.*' means ge and anything after it.
   gkill never ends itself, the shell that runs it, or the parents of that shell.
   Without root, it sees only your own processes.
 
@@ -845,6 +845,13 @@ function __gk_parse_arguments() {
 
   if (($# == 0)); then
     __gk_fail "${GK_ERR_USAGE}" 'give a PID or a pattern' 'see: gkill --help' || return
+  fi
+
+  # A word after the operand is most often a pattern with a space that lost its quotes,
+  # as in gkill -f vite --port 5173, which would end each process of vite.
+  if (($# > 1)); then
+    __gk_fail "${GK_ERR_USAGE}" "give one PID or pattern, not $#: quote a pattern that holds spaces" \
+      'see: gkill --help' || return
   fi
 
   _parsed_options_ref['query']="$1"

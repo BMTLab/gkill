@@ -639,3 +639,15 @@ new = '''
 '''
 tests = "tests/gkill.bats"
 filter = "a pgrep that fails itself"
+
+[[fault]]
+name = "a word after the pattern is dropped"
+file = "gkill.sh"
+old = '''
+  if (($# > 1)); then
+'''
+new = '''
+  if (($# > 9)); then
+'''
+tests = "tests/gkill.bats"
+filter = "a word after the PID or the pattern"
