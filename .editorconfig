@@ -31,10 +31,6 @@ shell_variant      = bats
 binary_next_line   = true
 switch_case_indent = true
 
-# ruff formats Python with four spaces.
-[*.py]
-indent_size = 4
-
 [Makefile]
 indent_style = tab
 indent_size  = 4

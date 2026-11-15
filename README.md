@@ -134,20 +134,17 @@ A shell that sources gkill gets the same codes from the function.
 
 ## Development
 
-The checks need bats, ShellCheck, shfmt, rumdl, Python 3.11 or newer, ruff and mypy;
+The checks need bats, ShellCheck, shfmt and rumdl;
 `make hooks` needs pre-commit, and GNU parallel, where it is installed, runs the tests at once.
 
 ```bash
-make check    # bash -n, ShellCheck, shfmt, rumdl, ruff, mypy and the tests
-make faults   # plant each fault of tests/faults/ and run the tests that must catch it
+make check    # bash -n, ShellCheck, shfmt, rumdl and the tests
 make hooks    # install the git hooks of .pre-commit-config.yaml, once per clone
 ```
 
 The tests in `tests/gkill.bats` start processes of their own,
 from the stand-ins in `tests/support/bin`, and end only those:
 each one holds a marker of its test, which no other process holds.
-`make faults` runs `tests/faults/plant.py`, which plants each fault of `tests/faults/*.toml`
-alone in a copy of the checkout, and fails where a test misses one.
 
 ## License
 

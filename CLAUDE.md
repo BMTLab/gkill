@@ -17,23 +17,19 @@ and the notes of one clone go into `CLAUDE.local.md`, which git ignores.
 - `tests/support/bin/`: the stand-ins: a process that writes down the signals it ignores,
   a shell of an agent that runs gkill, a parent that never reaps its child,
   and a program that exits with the status that a test sets.
-- `tests/faults/`: `plant.py`, the runner of `make faults`, and its lists of faults:
-  `gkill.toml` for the tests of gkill, and `plant.toml` for those of the runner.
-  `tests/plant.bats` tests the runner, on the small lists of `tests/support/faults/`.
 - `skills/ending-processes/`: the skill that teaches Claude Code to end processes with gkill,
   with its evals; `make install` links it into `~/.claude/skills`.
 - `Makefile`: every task; `make help` lists them.
   A recipe that fails on purpose exits with a code of the block 80 to 89, as 80 for the skill.
-- `.shellcheckrc`, `tests/.shellcheckrc`, `.editorconfig`, `.rumdl.toml` and `pyproject.toml`:
-  the rules of ShellCheck, shfmt, rumdl, ruff and mypy.
+- `.shellcheckrc`, `tests/.shellcheckrc`, `.editorconfig` and `.rumdl.toml`:
+  the rules of ShellCheck, shfmt and rumdl.
 - `.pre-commit-config.yaml`, `committed.toml`: the git hooks of `make hooks`,
   which check only what a commit adds and its message.
 
 ## Commands
 
 ```bash
-make check    # bash -n, ShellCheck, shfmt, rumdl, ruff, mypy and the tests: green before and after
-make faults   # plant each fault of tests/faults/ again; slow, so check leaves it out
+make check    # bash -n, ShellCheck, shfmt, rumdl and the tests: green before and after
 make install  # link gkill.sh into ~/.local/bin as gkill, and the skill into ~/.claude/skills
 make hooks    # install the git hooks, once per clone
 ```
@@ -69,8 +65,8 @@ make hooks    # install the git hooks, once per clone
 
 - A test ends only the processes that it started, each with a marker of its own,
   and under `-f` it gives `-t` its value in the same word:
-  a fault planted in the parse could make the next word a PID or a pattern.
-  No planted fault lets `gkill -f` reach a process outside its test.
+  a fault in the parse could make the next word a PID or a pattern.
+  No such fault lets `gkill -f` reach a process outside its test.
 - bats 1.14.0 loses `BATS_killer_pid` in the EXIT trap of a test that failed under
   `BATS_TEST_TIMEOUT`: under nounset, it drops the test from its report,
   and without nounset, its countdown holds the output to the end of the timeout,
@@ -81,10 +77,6 @@ make hooks    # install the git hooks, once per clone
 - The ERR trap of the guard keeps the subshell of each `$(...)` beside its program,
   where bash would replace the subshell without the trap.
   A subshell that runs a search of processes names itself, as the one of `pgrep` does.
-- A filter of a list of faults never starts with a dash, which bats reads as flags of its own:
-  `plant.py` calls such a fault BROKEN.
-- Inside a test of bats, PATH starts with the libexec folder of bats, whose inner `bats`
-  needs the `BATS_*` of its run: `plant.py` drops both before it starts bats.
 
 ## Commits
 
@@ -101,5 +93,3 @@ make hooks    # install the git hooks, once per clone
 | change an option, the output or a code | `skills/ending-processes/SKILL.md`, which agents learn it from            |
 | change what a user of gkill can notice | `README.md` and `CHANGELOG.md`                                            |
 | add a test                             | `tests/support/test-helper.bash` for its helpers                          |
-| add or change a fault for a test       | the header of `tests/faults/gkill.toml`                                   |
-| change the runner of the faults        | `tests/faults/plant.py`, `tests/plant.bats` and `tests/faults/plant.toml` |

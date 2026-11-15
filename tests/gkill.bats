@@ -4,7 +4,7 @@
 # Test gkill.sh: the signals it sends, the processes it ends or spares, its usage and its codes.
 #
 # Each test ends only processes that it started itself, which hold a marker of their own,
-# so that no pattern reaches a process of the user, also when a fault is planted.
+# so that no pattern reaches a process of the user, also when gkill has a fault.
 # A test that could turn a value into a pattern runs gkill without -f,
 # and under -f, -t takes its value in the same word, as -t1,
 # so that a parse that loses the next word never makes the value a PID or a pattern.
