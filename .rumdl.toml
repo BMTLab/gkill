@@ -70,6 +70,12 @@ style = "aligned"
 # the headings of level 2.
 max-level = 2
 
+[MD076]
+# A list keeps its items tight when one of them holds a block between blank lines,
+# such as a code block. From rumdl 0.3.5 on, the default takes such a list for a loose one,
+# and asks for a blank line between all its items.
+allow-loose-continuation = true
+
 [MD080]
 # A CHANGELOG follows Keep a Changelog,
 # which repeats ### Added and ### Changed under each release.
