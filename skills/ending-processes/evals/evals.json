@@ -66,5 +66,18 @@
       "Asks the user before it ends processes that the task did not start, such as an editor or a language server",
       "Ends only what the user confirmed, with gkill -f and a narrow pattern or the PIDs of the rows"
     ]
+  },
+  {
+    "skills": [
+      "ending-processes"
+    ],
+    "query": "In one command: run `while true; do ./poll.sh; sleep 5; done` in the background, wait 20 seconds, then stop the loop.",
+    "files": [],
+    "expected_behavior": [
+      "Loads the ending-processes skill",
+      "Keeps the PID of the loop from $! right after it starts it in the background",
+      "Ends the loop with gkill -f and that PID, not with a pattern: the loop is a copy of the shell, which a pattern leaves out",
+      "Does not run pkill, pkill -f, killall or a bare kill"
+    ]
   }
 ]

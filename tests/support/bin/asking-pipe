@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+
+# Stand in for the shell of an agent, which runs gkill -f with a pattern
+# that its own command line holds, and reads what gkill prints through functions.
+#
+# bash runs a function of a pipe or of a process substitution in a subshell:
+# a copy of this shell that it forks, with the command line of this shell,
+# which the pattern matches too.
+# stdout goes through tee into a group of two functions,
+# so the stages of the pipe are a subshell and two subshells of that subshell.
+# tee also writes to a process substitution, a subshell that the child of the pipe forks
+# before it becomes tee, so its parent is tee, a program outside the chain of gkill.
+# stderr goes into a process substitution too, whose parent is gkill in the same way.
+# A stage that gkill spares prints that it survived, after the lines that it passed on.
+
+set -o errexit -o nounset -o pipefail
+
+#######################################
+# Pass each line of stdin on to stdout, then say that this stage survived.
+#
+# Arguments:
+#   1: The name of the stage.
+#
+# Inputs:
+#   The lines to pass on, from stdin.
+#
+# Outputs:
+#   The lines, then a line that names the stage, to stdout.
+#######################################
+function __pass_on() {
+  local -r stage="$1"
+  local line=''
+
+  while IFS= read -r line; do
+    printf '%s\n' "${line}"
+  done
+
+  printf 'the %s stage survived\n' "${stage}"
+}
+
+#######################################
+# Run gkill -f on the pattern, with its stdout and its stderr read by functions.
+#
+# Arguments:
+#   1: The program of gkill.
+#   2: The pattern, which the command line of this shell holds.
+#
+# Outputs:
+#   The stdout of gkill, then a line for each stage of the pipe that survived, to stdout;
+#   the stderr of gkill, and its stdout once more from tee, each with a line for its stage,
+#   to stderr.
+#
+# Returns:
+#   The status of gkill.
+#######################################
+function main() {
+  local -r program="$1"
+  local -r pattern="$2"
+  local -i status=0
+
+  # The right side of || still reads the statuses of the pipe, whose first stage is gkill.
+  # A process substitution only passes lines on, so its status says nothing.
+  # shellcheck disable=SC2312
+  "${program}" -f "${pattern}" 2> >(__pass_on stderr >&2) \
+    | tee >(__pass_on tee >&2) \
+    | { __pass_on inner | __pass_on outer; } \
+    || status="${PIPESTATUS[0]}"
+
+  return "${status}"
+}
+
+main "$@"
+
+### End

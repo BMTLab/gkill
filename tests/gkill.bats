@@ -198,11 +198,12 @@ function teardown() {
   # Arrange: no process of this test runs, and only this test knows its marker.
 
   # Act
-  run --separate-stderr "${PROGRAM}" -f "${TEST_MARKER}"
+  run "${PROGRAM}" -f "${TEST_MARKER}"
 
-  # Assert
+  # Assert: the lines about copies come only where the pattern left a copy out.
   assert_failure "${GK_ERR_NO_PROCESS}"
-  assert_stderr_contains "${TEST_MARKER}"
+  assert_output_contains "gkill: no process matches: ${TEST_MARKER}"
+  assert_output_lacks 'copies'
 }
 
 # endregion Targets
@@ -268,6 +269,180 @@ bats_test_function --description '-n with -f lists the targets, ends none and su
   assert_failure "${GK_ERR_NO_PROCESS}"
   assert_output_contains 'the shell that ran gkill survived'$'\n''level 1 survived'
   assert_output_contains 'level 3 survived'$'\n''level 4 survived'
+}
+
+@test "a pattern in the command line of the asking shell leaves its subshells running" {
+  # Arrange: asking-pipe reads gkill through functions, which run in copies of it:
+  # two levels of a pipe, and process substitutions whose parents are gkill and tee.
+
+  # Act
+  run "${SUPPORT_DIRECTORY}/bin/asking-pipe" "${PROGRAM}" "${TEST_MARKER}"
+
+  # Assert
+  assert_failure "${GK_ERR_NO_PROCESS}"
+  assert_output_contains 'the inner stage survived'
+  assert_output_contains 'the outer stage survived'
+  assert_output_contains 'the stderr stage survived'
+  assert_output_contains 'the tee stage survived'
+  assert_output_contains 'gkill: the pattern left out copies of the shell that runs gkill: PID '
+}
+
+@test "a pattern leaves the subshells running whose shell became gkill through exec" {
+  # Arrange: the files that get the PIDs of the subshell of asking-exec and of its own subshell.
+  local -r pid_file="${BATS_TEST_TMPDIR}/${TEST_MARKER}-exec.pid"
+  local outer_pid=''
+  local inner_pid=''
+
+  # Act
+  run "${SUPPORT_DIRECTORY}/bin/asking-exec" "${PROGRAM}" "${TEST_MARKER}" "${pid_file}"
+
+  # Assert: the PIDs come first, so that teardown ends the subshells where a check fails.
+  read_pid_file outer_pid "${pid_file}.outer"
+  read_pid_file inner_pid "${pid_file}"
+  assert_failure "${GK_ERR_NO_PROCESS}"
+  assert_process_running "${outer_pid}"
+  assert_process_running "${inner_pid}"
+  assert_output_contains "copies of the shell that runs gkill: PID ${outer_pid} ${inner_pid}"
+}
+
+@test "a pattern ends a twin of the asking shell that ran through an exec, and its subshell" {
+  # Arrange: the files that get the PIDs of the twin of asking-twin and of its subshell.
+  local -r pid_file="${BATS_TEST_TMPDIR}/${TEST_MARKER}-twin.pid"
+  local twin_pid=''
+  local subshell_pid=''
+
+  # Act
+  run "${SUPPORT_DIRECTORY}/bin/asking-twin" "${PROGRAM}" "${TEST_MARKER}" "${pid_file}"
+
+  # Assert: the PIDs come first, so that teardown ends both where a check fails.
+  read_pid_file twin_pid "${pid_file}"
+  read_pid_file subshell_pid "${pid_file}.subshell"
+  assert_success
+  assert_output_contains 'the shell that ran gkill survived'
+  assert_process_ended "${twin_pid}"
+  assert_process_ended "${subshell_pid}"
+}
+
+@test "a pattern ends the subshells that a script left behind, which are no part of the asking shell" {
+  # Arrange: orphans that forked without an exec, as a subshell of the asking shell did.
+  local outer_pid=''
+  local inner_pid=''
+  start_orphan_subshells outer_pid inner_pid
+
+  # Act
+  run "${PROGRAM}" -f "${TEST_MARKER}"
+
+  # Assert
+  assert_success
+  assert_process_ended "${outer_pid}"
+  assert_process_ended "${inner_pid}"
+}
+
+@test "a pattern ends a script outside the chain of gkill together with its subshells" {
+  # Arrange: a script that the pattern matches, its subshell and the subshell inside that,
+  # all with the same command line.
+  local script_pid=''
+  local outer_pid=''
+  local inner_pid=''
+  start_subshell_parent script_pid outer_pid inner_pid
+
+  # Act
+  run "${PROGRAM}" -f "${TEST_MARKER}"
+
+  # Assert
+  assert_success
+  assert_process_ended "${script_pid}"
+  assert_process_ended "${outer_pid}"
+  assert_process_ended "${inner_pid}"
+}
+
+@test "sourced, a pattern ends a script that the shell started together with its subshells" {
+  # Arrange: the file that gets the PID of the inner subshell of subshell-parent,
+  # a child of the shell that is gkill itself, since the shell runs gkill as a function.
+  local -r pid_file="${BATS_TEST_TMPDIR}/${TEST_MARKER}-sourced.pid"
+  local script_pid=''
+  local outer_pid=''
+  local inner_pid=''
+
+  # Act: the snippet expands its arguments in its own bash, and waits for the PID of the subshell.
+  # shellcheck disable=SC2016
+  run --separate-stderr bash -c 'source "$1"
+    "$2" "$3" keep </dev/null >/dev/null 2>&1 3>&- &
+    printf "%s\n" "$!" >"$3.script"
+    while [[ ! -s "$3" ]]; do sleep 0.05; done
+    gkill -f "$4"' \
+    bash "${PROGRAM}" "${SUPPORT_DIRECTORY}/bin/subshell-parent" "${pid_file}" "${TEST_MARKER}"
+
+  # Assert: the PIDs come first, so that teardown ends each process where a check fails.
+  # The table has its header and the three rows.
+  read_pid_file script_pid "${pid_file}.script"
+  read_pid_file outer_pid "${pid_file}.outer"
+  read_pid_file inner_pid "${pid_file}"
+  assert_success
+  assert_output_line_count 4
+  assert_process_ended "${script_pid}"
+  assert_process_ended "${outer_pid}"
+  assert_process_ended "${inner_pid}"
+}
+
+@test "rows of ps that name each other as parents end the walk, and the process stays a target" {
+  # Arrange: a process that the pattern matches, and a ps whose rows of every process
+  # give it a parent that names it as its own parent, with flags of a fork without an exec.
+  local pid=''
+  local rows=''
+  start_target pid looped
+  printf -v rows '%s 9999999 1 looped\n9999999 %s 1 looped' "${pid}" "${pid}"
+  put_fake ps-rows "${FAKE_BIN}/ps"
+
+  # Act
+  run env FAKE_PS_ROWS="${rows}" "${PROGRAM}" -n "${TEST_MARKER}"
+
+  # Assert
+  assert_success
+  assert_lists_pid "${pid}"
+}
+
+@test "a ps that prints no row leaves a match a target" {
+  # Arrange: a process that the pattern matches, and a ps that lists no process at all.
+  local pid=''
+  start_target pid unlisted
+  put_fake ps-rows "${FAKE_BIN}/ps"
+
+  # Act
+  run env FAKE_PS_ROWS='' "${PROGRAM}" -n "${TEST_MARKER}"
+
+  # Assert
+  assert_success
+  assert_lists_pid "${pid}"
+}
+
+@test "a match that ended before gkill reads the processes gets a row and no failure" {
+  # Arrange: a pgrep that finds a PID above the highest of Linux, which no process has.
+  put_fake pgrep-pids "${FAKE_BIN}/pgrep"
+
+  # Act
+  run env FAKE_PGREP_PIDS='9999999' "${PROGRAM}" -n "${TEST_MARKER}"
+
+  # Assert
+  assert_success
+  assert_lists_pid 9999999
+  assert_output_contains '(ended)'
+}
+
+@test "a PID ends a subshell of the shell that runs gkill" {
+  # Arrange: a FIFO on which the subshell waits without a child.
+  local -r fifo="${BATS_TEST_TMPDIR}/subshell.fifo"
+  mkfifo -- "${fifo}"
+
+  # Act: the snippet expands its arguments in its own bash, and names its subshell by $!.
+  # Its kill keeps the wait from a hang where gkill left the subshell running.
+  # shellcheck disable=SC2016
+  run bash -c '( read -r _ <>"$2" ) & "$1" -f "$!"; status="$?"; kill "$!" 2>/dev/null; wait; exit "${status}"' \
+    bash "${PROGRAM}" "${fifo}"
+
+  # Assert
+  assert_success
+  assert_output_contains 'TERM'
 }
 
 #######################################
@@ -667,6 +842,21 @@ bats_test_function --description 'the value of -t at the end of a bundle leaves 
   # Assert
   assert_failure "${GK_ERR_INTERNAL}"
   assert_stderr_contains 'gkill: pgrep failed with status 3'
+}
+
+@test "a ps that fails itself ends the run with GK_ERR_INTERNAL, before gkill lists a process" {
+  # Arrange: a process that the pattern matches, and a ps first on PATH that ends with 1.
+  local pid=''
+  start_target pid plain
+  put_fake exit-status "${FAKE_BIN}/ps"
+
+  # Act
+  run --separate-stderr env FAKE_EXIT_STATUS=1 "${PROGRAM}" -n "${TEST_MARKER}"
+
+  # Assert
+  assert_failure "${GK_ERR_INTERNAL}"
+  assert_output_line_count 0
+  assert_stderr_contains 'gkill: ps failed with status 1'
 }
 
 @test "a missing pgrep fails with GK_ERR_MISSING_DEPENDENCY" {

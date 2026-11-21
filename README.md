@@ -12,6 +12,8 @@ End processes by PID or by a pattern of their command line: TERM first, then INT
   So a pattern that the shell holds, as in `bash -c 'gkill -f server.py'`,
   ends no part of that shell, where `pkill -f server.py` ends the shell too.
   A PID of one of them ends with `2`.
+- A pattern also leaves out a copy of one of them, as a subshell is,
+  such as a stage of a pipe that runs a function: it holds the command line of its shell.
 - Lists the processes and ends none without `-f`, and with `-n`.
 - Prints a short table for agents and scripts: PID first, one row for each process,
   and with `-f` the signal that ended each one.
@@ -106,7 +108,7 @@ Quote each pattern, and run gkill without `-f` first when a pattern is broad.
 | `4`  | `GK_ERR_PARTIAL_FAILURE`    | A process is still alive after KILL.                                                                               |
 | `5`  | `GK_ERR_MISSING_DEPENDENCY` | `pgrep` is missing.                                                                                                |
 | `6`  | `GK_ERR_FORCE_REQUIRED`     | Processes match, and none ended without `-f`.                                                                      |
-| `70` | `GK_ERR_INTERNAL`           | A bug in gkill, whose message names the line, or a failure of `pgrep` itself.                                      |
+| `70` | `GK_ERR_INTERNAL`           | A bug in gkill, whose message names the line, or a failure of `pgrep`, or of `ps` in the search for copies.        |
 
 A shell that sources gkill gets the same codes from the function.
 
@@ -126,6 +128,20 @@ A shell that sources gkill gets the same codes from the function.
   itself, the shell that runs it, and that shell's parents, such as `sudo` or a terminal.
   The subshell that runs `pgrep` names itself too, since its command line is that of gkill.
   A PID of that chain ends with `GK_ERR_USAGE`, under `-n` too.
+- A pattern also leaves out each copy of that chain: a process that forked without an exec,
+  as the flags of `ps` show, and so keeps the command line of the process that forked it.
+  A shell forks one for a subshell: a stage of a pipe that runs a function,
+  a `( ... )` group, or a process substitution.
+  gkill takes a match for a copy where a process of the chain with the same command line
+  stands above it, as its parent or further up, or where its parent is gkill itself,
+  whose shell forked it and then ran gkill through `exec`.
+  The subshell of a program outside the chain stays a target, also where that program
+  has the command line of a shell of the chain.
+  Where only such copies match, gkill ends with `GK_ERR_NO_PROCESS` and names their PIDs:
+  a stage of the command itself is gone by then, and a group may still run.
+  A PID still ends a copy, as `gkill -f "$!"` does after `( ... ) &`.
+- A filter that names the pattern in its own arguments is no copy, so gkill lists it:
+  in `gkill PATTERN | grep PATTERN`, the row of `grep` is one of the matches.
 - After TERM and after INT, it checks every half second, up to `-t` seconds,
   whether the process is gone. After KILL, it checks once more after half a second.
 - A process that a script started with `&` ignores INT, so TERM or KILL ends it.

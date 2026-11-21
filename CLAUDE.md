@@ -15,7 +15,9 @@ and the notes of one clone go into `CLAUDE.local.md`, which git ignores.
 - `tests/gkill.bats`: the tests, which start processes of their own and end only those.
 - `tests/support/test-helper.bash`: the sandbox, the processes and the assertions of the tests.
 - `tests/support/bin/`: the stand-ins: a process that writes down the signals it ignores,
-  a shell of an agent that runs gkill, a parent that never reaps its child,
+  a shell of an agent that runs gkill, three more that read gkill through functions,
+  run it through `exec`, or start a twin of themselves, a script with a subshell,
+  a `ps` and a `pgrep` with rows that a test sets, a parent that never reaps its child,
   and a program that exits with the status that a test sets.
 - `skills/ending-processes/`: the skill that teaches Claude Code to end processes with gkill,
   with its evals; `make install` links it into `~/.claude/skills`.
@@ -41,6 +43,17 @@ make hooks    # install the git hooks, once per clone
   whose command line is that of gkill.
   A PID of that chain ends with the usage error, under `-n` too.
   The test of `asking-shell` holds this, and a change to the search keeps it green.
+- A pattern also leaves out each copy of that chain: a match whose flags of `ps` are odd,
+  as it forked without an exec, and for which one of two holds: its parent is gkill itself;
+  or a process with its command line stands above it, at any height,
+  which is of the chain or is such a child of gkill; the walk up ends at a program
+  with that command line outside the chain, whose subshell the match then is.
+  Each condition has a test that fails without it, in the region Self-protection:
+  the flag keeps a twin that ran through an exec a target, the command line an orphan of a fork,
+  and the chain a subshell of a script outside it.
+  A PID still ends a copy, since `$!` after `( ... ) &` names one.
+- `gkill PATTERN | grep PATTERN` still lists the `grep`, a program whose own arguments
+  hold the pattern: it is no copy, and nothing tells it from a target.
 - Without `-f`, and with `-n`, gkill sends no signal.
 - A number names a PID alone, never a pattern, and one of more than 7 digits names none:
   the digits of a PID that has ended can stand in other command lines,
@@ -48,7 +61,8 @@ make hooks    # install the git hooks, once per clone
 - stdout holds the table alone, PID first, and each message goes to stderr after `gkill:`.
   Agents read both, so each line stays short, and a long `COMMAND` keeps its start and its end.
 - The exit codes 1 to 6 are public, 1 to 5 since 1.0.0 and 6 since 2.0.0,
-  and 70 is the code of a bug, and of a failure of pgrep itself.
+  and 70 is the code of a bug, of a failure of pgrep itself,
+  and of a failure of ps in the search for copies.
   A new code takes a number of its own, and stands in the card, `--help`, the README
   and the test that pins the numbers.
 - The card names the version of the last release in `# Version:`, and `GK_VERSION` holds it too,

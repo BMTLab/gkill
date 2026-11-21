@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning][semver].
 
 ## [Unreleased]
 
+### Changed
+
+- Where a pattern matches only such copies, gkill names their PIDs on stderr,
+  and ends with `GK_ERR_NO_PROCESS` (3) as before.
+- A `ps` that fails while gkill looks for those copies ends the run with `GK_ERR_INTERNAL` (70),
+  before gkill lists or ends a process.
+
+### Fixed
+
+- A pattern that the command line of the calling shell holds matched each subshell of that shell,
+  such as a stage of its pipe that runs a function, and `-f` ended it:
+  in `gkill -f PATTERN | filter`, where `filter` is a function of the shell,
+  the pipe lost its reader.
+  Now a pattern leaves out each copy of gkill's chain: a process that forked without an exec,
+  and so keeps the command line of the shell, or of the parent of that shell, that forked it.
+  A PID still ends such a copy.
+
 ## [2.0.0] - 2026-11-08
 
 ### Changed

@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+
+# Stand in for a pgrep that finds the PIDs that a test sets, whatever the pattern.
+#
+# A test puts it first on PATH to give gkill a match that the real pgrep never keeps,
+# such as a PID whose process ended right after pgrep found it.
+
+set -o errexit -o nounset -o pipefail
+
+#######################################
+# Print the PIDs of FAKE_PGREP_PIDS, one a line.
+#
+# Arguments:
+#   $@: The arguments of pgrep, which it ignores.
+#
+# Globals:
+#   FAKE_PGREP_PIDS: The PIDs, set by the test, with a space between two.
+#
+# Outputs:
+#   The PIDs, to stdout.
+#######################################
+function main() {
+  local -a pids=()
+
+  read -r -a pids <<<"${FAKE_PGREP_PIDS}"
+  printf '%s\n' "${pids[@]}"
+}
+
+main "$@"
+
+### End

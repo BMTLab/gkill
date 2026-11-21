@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+
+# Stand in for a ps that lists every process with rows that a test sets,
+# and runs the real ps for every other question.
+#
+# A test puts it first on PATH to give gkill a table of processes that the real ps never prints,
+# such as two rows that name each other as their parents.
+
+set -o errexit -o nounset -o pipefail
+
+#######################################
+# Print the rows of FAKE_PS_ROWS where -e asks for every process, else become the real ps.
+#
+# Arguments:
+#   $@: The arguments of ps.
+#
+# Globals:
+#   FAKE_PS_ROWS: The rows, set by the test: a PID, the PID of its parent, its flags
+#     and its command line on each.
+#   PATH: Read for the real ps, which follows the folder of this stand-in.
+#
+# Outputs:
+#   The rows, or what the real ps prints, to stdout.
+#######################################
+function main() {
+  local argument=''
+
+  for argument in "$@"; do
+    if [[ "${argument}" == '-e' ]]; then
+      printf '%s\n' "${FAKE_PS_ROWS}"
+
+      return 0
+    fi
+  done
+
+  # The folder of this stand-in comes first on PATH, so the real ps is the next one.
+  PATH="${PATH#*:}" exec ps "$@"
+}
+
+main "$@"
+
+### End

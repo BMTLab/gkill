@@ -5,7 +5,8 @@
 # Usage: gkill [-f] [-n] [-v] [-t SECONDS] [--] PID|PATTERN, gkill --help or gkill --version;
 #   a shell may also source this file for the function gkill.
 # Effects: with -f, sends TERM, INT and KILL to each process that matches,
-#   apart from gkill itself and its parents, and waits for each to end;
+#   apart from gkill itself, its parents, and their copies that a pattern matches,
+#   and waits for each to end;
 #   it needs root only for the processes of other users, and no network.
 #   Without -f, or with -n, it lists the processes and sends no signal.
 # Dependencies: pgrep and ps, of procps.
@@ -27,6 +28,9 @@
 #   against whole command lines: of the processes of the user, or of every user under root.
 #   gkill leaves out itself and each of its parents up to PID 1, and refuses their PIDs,
 #   so a pattern that the shell which runs it holds ends no part of that shell.
+#   A pattern leaves out a copy of one of them too, as a subshell is:
+#   a process that forked without an exec, and so keeps the command line of its shell,
+#   such as a stage of a pipe that runs a function. A PID still ends such a copy.
 #   After a signal, it checks every half second, up to -t seconds,
 #   whether the process is gone, before it sends the next one.
 #   A process that a script started with & ignores INT, so TERM and KILL end it.
@@ -96,6 +100,9 @@ PID or PATTERN:
   'ge*' means g and any number of e; 'ge.*' means ge and anything after it.
   gkill never ends itself, the shell that runs it, or the parents of that shell,
   and a PID of one of them ends with 2.
+  A pattern also leaves out a copy of one of them, as a subshell is: a stage
+  of a pipe that runs a function, or a ( ... ) group, which holds the command
+  line of its shell. A PID ends such a copy.
   Without root, it sees only your own processes.
 
 Output:
@@ -120,7 +127,7 @@ Exit codes:
   5   GK_ERR_MISSING_DEPENDENCY: pgrep is missing
   6   GK_ERR_FORCE_REQUIRED: processes match, and none ended without -f
   70  GK_ERR_INTERNAL: a bug in gkill, whose message names the line,
-      or a failure of pgrep itself
+      or a failure of pgrep itself, or of ps in the search for copies
 EOF
 }
 
@@ -424,14 +431,14 @@ function __gk_build_pgrep_flags() {
 }
 
 #######################################
-# Tell whether a PID is gkill itself or one of its parents.
+# Tell whether a PID is one that gkill leaves out: itself, a parent, or a copy of them.
 #
 # Arguments:
 #   1: The PID.
-#   2...: The PIDs of gkill and its parents.
+#   2...: The PIDs that gkill leaves out.
 #
 # Returns:
-#   0 for gkill or a parent, 1 for any other process.
+#   0 for a PID of that list, 1 for any other process.
 #######################################
 function __gk_should_skip_pid() {
   local -r candidate_pid="$1"
@@ -450,7 +457,147 @@ function __gk_should_skip_pid() {
 }
 
 #######################################
-# Find the processes that a PID or a pattern names, gkill and its parents left out.
+# List the copies of the chain of gkill among the processes that a pattern matches.
+#
+# A process forks a copy of itself that runs no program of its own, as a shell does
+# for a subshell: a stage of a pipeline that runs a function, a ( ... ) group
+# or a process substitution. The copy keeps the command line of its process,
+# so a pattern that the shell which runs gkill holds matches the copy too.
+# A match is such a copy when ps flags it as forked without an exec, and one of two holds:
+# its parent is gkill itself, whose process forked it before it became gkill,
+# as a shell does before it runs gkill through exec;
+# or a process with the same command line stands above it, as its parent or further up,
+# which is of the chain, or is itself such a child of gkill.
+# The flag keeps a program in the list that a process of the chain started with its own arguments;
+# the command line keeps an orphan of a fork, which init has taken over;
+# and the process above must be one that gkill leaves out,
+# or the subshell of a process outside the chain would go too:
+# the walk ends at a program with that command line which is no part of the chain,
+# since the match is a subshell of that program.
+#
+# Arguments:
+#   1: The name of an array of the caller, which gets the PIDs of the copies.
+#   2: The name of an array of the caller, which holds the PIDs of the chain, gkill first.
+#   3...: The PIDs that the pattern matches.
+#
+# Outputs:
+#   The PIDs of the copies, to the array that $1 names.
+#
+# Returns:
+#   0, or GK_ERR_INTERNAL where ps fails.
+#######################################
+function __gk_collect_copy_pids() {
+  local -n _copy_pids_ref=$1
+  local -n _chain_pids_ref=$2
+  shift 2
+  local -r own_pid="${_chain_pids_ref[0]}"
+  local -A is_of_chain=()
+  local -A parent_pids=()
+  local -A fork_flags=()
+  local -A command_lines=()
+  local ps_output=''
+  local -i ps_status=0
+  local pid=''
+  local parent_pid=''
+  local flags=''
+  local command_line=''
+  local ancestor_pid=''
+  local -i steps_left=0
+  local -i is_copy=0
+  local -i has_candidate=0
+
+  _copy_pids_ref=()
+
+  for pid in "${_chain_pids_ref[@]}"; do
+    is_of_chain["${pid}"]=1
+  done
+
+  for pid in "$@"; do
+    if [[ ! -v is_of_chain["${pid}"] ]]; then
+      has_candidate=1
+
+      break
+    fi
+  done
+
+  # A pattern that matches the chain alone needs no ps.
+  if ((! has_candidate)); then
+    return 0
+  fi
+
+  # Every process, since a copy may stand under a program that the pattern does not match,
+  # as under tee in `gkill PATTERN | tee >(a_function)`;
+  # f is the column of the flags, and -ww keeps each command line whole.
+  ps_output="$(command ps -ww -e -o pid=,ppid=,f=,args=)" || ps_status=$?
+
+  # Without the rows of ps, gkill cannot tell a copy from a target, so it ends none.
+  if ((ps_status != 0)); then
+    __gk_fail "${GK_ERR_INTERNAL}" "ps failed with status ${ps_status}" \
+      'ps may say why above: fix that, then run gkill again' || return
+  fi
+
+  while read -r pid parent_pid flags command_line; do
+    # A ps that prints nothing gives one empty line, which names no process.
+    if [[ -z "${pid}" ]]; then
+      continue
+    fi
+
+    parent_pids["${pid}"]="${parent_pid}"
+    fork_flags["${pid}"]="${flags}"
+    command_lines["${pid}"]="${command_line}"
+  done <<<"${ps_output}"
+
+  for pid in "$@"; do
+    # A process that ended after pgrep found it has no row of ps.
+    if [[ -v is_of_chain["${pid}"] || ! -v parent_pids["${pid}"] ]]; then
+      continue
+    fi
+
+    # ps prints the flags as octal digits, and 1 marks a process that forked without an exec,
+    # so the last digit of such a process is odd.
+    if [[ "${fork_flags["${pid}"]}" != *[1357] ]]; then
+      continue
+    fi
+
+    is_copy=0
+    ancestor_pid="${parent_pids["${pid}"]}"
+
+    if [[ "${ancestor_pid}" == "${own_pid}" ]]; then
+      is_copy=1
+    fi
+
+    # The walk up ends at a process without a row, as the parent of PID 1 is;
+    # the count of the rows bounds it, should two rows ever name each other.
+    steps_left="${#parent_pids[@]}"
+
+    while ((! is_copy && steps_left > 0)) && [[ -v parent_pids["${ancestor_pid}"] ]]; do
+      if [[ "${command_lines["${ancestor_pid}"]}" == "${command_lines["${pid}"]}" ]]; then
+        # A program with the command line of the match that is no part of the chain
+        # forked the match as its own subshell, which is a target: the walk ends there.
+        # A copy that the process of gkill forked before its exec has kept a command line
+        # that no process of the chain has any more, and its own copies have it too.
+        if [[ -v is_of_chain["${ancestor_pid}"] ]]; then
+          is_copy=1
+        elif [[ "${fork_flags["${ancestor_pid}"]}" != *[1357] ]]; then
+          break
+        elif [[ "${parent_pids["${ancestor_pid}"]}" == "${own_pid}" ]]; then
+          is_copy=1
+        fi
+      fi
+
+      ancestor_pid="${parent_pids["${ancestor_pid}"]}"
+      steps_left=$((steps_left - 1))
+    done
+
+    if ((is_copy)); then
+      _copy_pids_ref+=("${pid}")
+    fi
+  done
+}
+
+#######################################
+# Find the processes that a PID or a pattern names, gkill and its parents left out,
+# and for a pattern their copies too.
 #
 # A number names a PID alone, which ps must list, also one of another user,
 # whose signals then fail with no permission, but never gkill or one of its parents.
@@ -460,27 +607,34 @@ function __gk_should_skip_pid() {
 # Arguments:
 #   1: The PID or the pattern.
 #   2: The name of an array of the caller, which gets the PIDs.
+#   3: The name of an array of the caller, which gets the PIDs of the copies
+#      that the pattern matches and leaves out.
 #
 # Outputs:
-#   The PIDs, in the order of pgrep, to the array that $2 names; none where no pattern matches.
+#   The PIDs, in the order of pgrep, to the array that $2 names; none where the pattern matches
+#   no process, or only gkill, its parents and their copies.
+#   The PIDs of those copies, to the array that $3 names.
 #
 # Returns:
 #   0, GK_ERR_NO_PROCESS where no process runs with the PID that a number names,
 #   GK_ERR_USAGE where that PID is gkill or one of its parents, or where pgrep cannot read
-#   the pattern, or GK_ERR_INTERNAL where pgrep fails otherwise.
+#   the pattern, or GK_ERR_INTERNAL where pgrep fails otherwise, or ps does.
 #######################################
 function __gk_resolve_pids() {
   local -r search_query_string="$1"
   local -n _resolved_pids_ref=$2
+  local -n _left_out_copy_pids_ref=$3
   local -a ancestor_pids_array=()
   local -a pgrep_flags=()
   local query_pid=''
   local digit_pattern=''
   local raw_pgrep_output=''
   local -i pgrep_status=0
+  local -a matched_pids=()
   local current_pid_item=''
 
   _resolved_pids_ref=()
+  _left_out_copy_pids_ref=()
 
   # An empty pattern would match every process; the parse refuses one before this.
   if [[ -z "${search_query_string}" ]]; then
@@ -544,14 +698,20 @@ function __gk_resolve_pids() {
   fi
 
   ancestor_pids_array+=("${raw_pgrep_output%%$'\n'*}")
+  mapfile -t matched_pids <<<"${raw_pgrep_output}"
 
-  while IFS= read -r current_pid_item; do
-    if __gk_should_skip_pid "${current_pid_item}" "${ancestor_pids_array[@]}"; then
+  # A copy of the chain matches the pattern through the command line of its shell alone,
+  # so the pattern leaves it out; a PID above still names one.
+  __gk_collect_copy_pids "$3" ancestor_pids_array "${matched_pids[@]}" || return
+
+  for current_pid_item in "${matched_pids[@]}"; do
+    if __gk_should_skip_pid "${current_pid_item}" \
+      "${ancestor_pids_array[@]}" "${_left_out_copy_pids_ref[@]}"; then
       continue
     fi
 
     _resolved_pids_ref+=("${current_pid_item}")
-  done <<<"${raw_pgrep_output}"
+  done
 }
 
 #######################################
@@ -895,11 +1055,14 @@ function __gk_parse_arguments() {
 #
 # Returns:
 #   0, or a code of the fail helper: GK_ERR_USAGE, GK_ERR_NO_PROCESS, GK_ERR_PARTIAL_FAILURE,
-#   GK_ERR_MISSING_DEPENDENCY, GK_ERR_FORCE_REQUIRED, or GK_ERR_INTERNAL where pgrep fails.
+#   GK_ERR_MISSING_DEPENDENCY, GK_ERR_FORCE_REQUIRED, or GK_ERR_INTERNAL where pgrep fails,
+#   or ps in the search for copies.
 #######################################
 function gkill() {
   local -A options=()
   local -a pids=()
+  local -a copy_pids=()
+  local -a no_match_hints=()
   # shellcheck disable=SC2034 # Passed by name to helpers, which use it.
   local -A users=() command_lines=()
   local -i alive_count=0
@@ -922,11 +1085,22 @@ function gkill() {
     __gk_fail "${GK_ERR_MISSING_DEPENDENCY}" 'pgrep is missing: install procps' || return
   fi
 
-  __gk_resolve_pids "${options['query']}" pids || return
+  __gk_resolve_pids "${options['query']}" pids copy_pids || return
 
   if ((${#pids[@]} == 0)); then
+    no_match_hints=('it has ended already, or the pattern misses it: try a wider one without -f')
+
+    # A copy that the pattern left out may be a stage of the command that runs gkill,
+    # which ends with that command, or a group that still runs, which a PID lists and ends.
+    if ((${#copy_pids[@]} > 0)); then
+      no_match_hints+=(
+        "the pattern left out copies of the shell that runs gkill: PID ${copy_pids[*]}"
+        'a stage of this command is gone by now: list a PID with gkill PID before -f'
+      )
+    fi
+
     __gk_fail "${GK_ERR_NO_PROCESS}" "no process matches: ${options['query']}" \
-      'it has ended already, or the pattern misses it: try a wider one without -f' || return
+      "${no_match_hints[@]}" || return
   fi
 
   __gk_read_processes users command_lines "${pids[@]}"

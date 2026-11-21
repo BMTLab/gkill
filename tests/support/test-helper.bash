@@ -256,6 +256,117 @@ function start_zombie() {
 }
 
 #######################################
+# Wait until a stand-in has written a PID into its file, and take that PID.
+#
+# Arguments:
+#   1: The name of a variable of the caller, which gets the PID.
+#   2: The file of the PID.
+#
+# Globals:
+#   TARGET_PIDS: Extended with the PID, which teardown ends.
+#
+# Outputs:
+#   The PID, to the variable that $1 names.
+#
+# Returns:
+#   1 when the arguments are wrong, or when the file holds no PID within 5 s.
+#######################################
+function read_pid_file() {
+  if (($# != 2)); then
+    printf 'read_pid_file: needs a variable and a file, not %d arguments\n' "$#" >&2
+
+    return 1
+  fi
+
+  local -n _file_pid_ref=$1
+  local -r pid_file="$2"
+  local -i attempt=0
+
+  while [[ ! -s "${pid_file}" ]]; do
+    if ((attempt >= READY_ATTEMPTS)); then
+      printf 'read_pid_file: no PID in %s after 5 s\n' "${pid_file}" >&2
+
+      return 1
+    fi
+
+    sleep 0.05
+    attempt=$((attempt + 1))
+  done
+
+  _file_pid_ref="$(<"${pid_file}")"
+  TARGET_PIDS+=("${_file_pid_ref}")
+}
+
+#######################################
+# Run subshell-parent, which ends at once and leaves its subshells behind as orphans.
+#
+# Arguments:
+#   1: The name of a variable of the caller, which gets the PID of the outer subshell.
+#   2: The name of a variable of the caller, which gets the PID of the subshell inside it.
+#
+# Globals:
+#   TEST_MARKER, BATS_TEST_TMPDIR: Read for the file of the PID,
+#     whose path the command lines of the subshells hold.
+#   TARGET_PIDS: Extended with both PIDs, which teardown ends.
+#
+# Outputs:
+#   The PIDs, to the variables that $1 and $2 name.
+#
+# Returns:
+#   1 when the arguments are wrong, or when the subshells are not there within 5 s.
+#######################################
+function start_orphan_subshells() {
+  if (($# != 2)); then
+    printf 'start_orphan_subshells: needs two variables, not %d arguments\n' "$#" >&2
+
+    return 1
+  fi
+
+  local -r pid_file="${BATS_TEST_TMPDIR}/${TEST_MARKER}-orphan.pid"
+
+  # The script ends at once, so its subshells are orphans as soon as the call returns.
+  "${SUPPORT_DIRECTORY}/bin/subshell-parent" "${pid_file}" leave </dev/null >/dev/null 2>&1 3>&-
+  read_pid_file "$1" "${pid_file}.outer"
+  read_pid_file "$2" "${pid_file}"
+}
+
+#######################################
+# Start subshell-parent in the background, which keeps its subshells and waits for them.
+#
+# Arguments:
+#   1: The name of a variable of the caller, which gets the PID of the script.
+#   2: The name of a variable of the caller, which gets the PID of its subshell.
+#   3: The name of a variable of the caller, which gets the PID of the subshell inside that.
+#
+# Globals:
+#   TEST_MARKER, BATS_TEST_TMPDIR: Read for the file of the PID,
+#     whose path the command lines of the script and of its subshells hold.
+#   TARGET_PIDS: Extended with the three PIDs, which teardown ends.
+#
+# Outputs:
+#   The PIDs, to the variables that $1, $2 and $3 name.
+#
+# Returns:
+#   1 when the arguments are wrong, or when the subshells are not there within 5 s.
+#######################################
+function start_subshell_parent() {
+  if (($# != 3)); then
+    printf 'start_subshell_parent: needs three variables, not %d arguments\n' "$#" >&2
+
+    return 1
+  fi
+
+  local -n _script_pid_ref=$1
+  local -r pid_file="${BATS_TEST_TMPDIR}/${TEST_MARKER}-kept.pid"
+
+  "${SUPPORT_DIRECTORY}/bin/subshell-parent" "${pid_file}" keep </dev/null >/dev/null 2>&1 3>&- &
+  _script_pid_ref="$!"
+  TARGET_PIDS+=("${_script_pid_ref}")
+  read_pid_file "$2" "${pid_file}.outer"
+  read_pid_file "$3" "${pid_file}"
+}
+
+#######################################
 # End each process that a test started and left running, and reap it.
 #
 # Globals:

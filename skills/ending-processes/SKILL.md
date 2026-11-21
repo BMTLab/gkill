@@ -18,6 +18,10 @@ The shell of an agent runs each command as `bash -c '...'`,
 so its own command line holds the pattern, and `pkill -f` ends that shell too.
 gkill leaves out itself, the shell that runs it, and the parents of that shell,
 and a PID of one of them ends with 2.
+A pattern also leaves out a copy of one of them, which holds the command line of its shell:
+a stage of a pipe that runs a function, as `grep` and `find` are in the shell of an agent,
+and a `( ... )` group. Where only such copies match, gkill ends with 3 and names their PIDs:
+a stage of the command that ran gkill is gone by then, so list a PID before you end it.
 
 ## Steps
 
@@ -57,6 +61,9 @@ and a PID of one of them ends with 2.
   To match digits in command lines, give a pattern that is no bare number, as `'[8]080'`.
 - Quote a pattern that holds spaces: gkill refuses a word after the pattern.
 - A pattern that starts with a dash goes after `--`: `gkill -f -- '--port 5173'`.
+- A process that the command itself started ends by its PID, as `gkill -f "$!"`:
+  a `( ... ) &` group or a function behind `&` is a copy of the shell,
+  which a pattern leaves out and a PID ends.
 - To free a port, find its process first, then end it by its PID:
   `ss -ltnpH 'sport = :8080'` names the PID after `pid=`.
 - Without root, gkill sees only the processes of the user.
@@ -68,14 +75,14 @@ and a PID of one of them ends with 2.
 
 ## Exit codes
 
-| Code | What it means                                                 | What to do next                                                   |
-| ---- | ------------------------------------------------------------- | ----------------------------------------------------------------- |
-| 0    | every process ended, or `-n` listed them                      | nothing                                                           |
-| 2    | a wrong option, timeout or pattern, or a PID of its own shell | read the message and `gkill --help`, and quote the pattern        |
-| 3    | no process matches, or none runs with the PID                 | it ended already, or the pattern is wrong: list a wider one       |
-| 4    | a process is still alive after KILL                           | read its reason on stderr: a zombie goes with its parent, or sudo |
-| 6    | processes match, and none ended without `-f`                  | read the list, then run the same command with `-f`                |
-| 70   | a bug in gkill, or a failure of pgrep itself                  | tell the user, with the messages on stderr                        |
+| Code | What it means                                                  | What to do next                                                   |
+| ---- | -------------------------------------------------------------- | ----------------------------------------------------------------- |
+| 0    | every process ended, or `-n` listed them                       | nothing                                                           |
+| 2    | a wrong option, timeout or pattern, or a PID of its own shell  | read the message and `gkill --help`, and quote the pattern        |
+| 3    | no process matches, or none runs with the PID                  | it ended already, or the pattern is wrong: list a wider one       |
+| 4    | a process is still alive after KILL                            | read its reason on stderr: a zombie goes with its parent, or sudo |
+| 6    | processes match, and none ended without `-f`                   | read the list, then run the same command with `-f`                |
+| 70   | a bug in gkill, or pgrep failed, or ps in its search of copies | tell the user, with the messages on stderr                        |
 
 ## Options
 
@@ -91,3 +98,5 @@ and a PID of one of them ends with 2.
   before a list without `-f` has shown each row.
 - End a process of the user, such as an editor or a browser, that the task did not name:
   ask first.
+- Filter the output of gkill by its own pattern, as `gkill PATTERN | grep PATTERN`:
+  the arguments of the filter hold the pattern, so gkill lists the filter, and `-f` ends it.
