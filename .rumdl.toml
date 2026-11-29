@@ -39,6 +39,11 @@ br-spaces = 0
 # strict also flags the spaces at the end of a line in a code block,
 # where no line ends with a space either.
 strict = true
+# Since rumdl 0.3.8, the message of a break of two spaces asks for the backslash,
+# and rumdl fmt writes it in their place; without it, rumdl fmt drops the spaces,
+# and the two lines of the paragraph run into one.
+# A rumdl older than 0.3.8 that reads this file warns of an unknown option.
+hard-break-style = "backslash"
 
 [MD013]
 # Lines break where a reader pauses, with no fixed length,
@@ -59,6 +64,15 @@ allowed-elements = ["b", "code", "details", "img", "kbd", "picture", "source", "
 [MD050]
 # Bold takes `**` in every file, so each one reads the same.
 style = "asterisk"
+
+[MD051]
+# A link in an HTML comment, such as one kept to bring back later, must still lead somewhere,
+# so MD051 checks its heading too; rumdl leaves the comments out by default.
+html-comments = true
+
+[MD057]
+# The same for the file that a link in an HTML comment names.
+html-comments = true
 
 [MD060]
 # Tables are aligned, so their source reads like the rendered page;
@@ -91,19 +105,27 @@ allow-parent-headings = true
 # and MD061 cannot match a sign, so a review keeps them out.
 normalize-dashes = true
 normalize-quotes = true
+# The same holds in front matter, such as the description of a skill, and in code too.
+# A line that shows such a sign on purpose turns MD088 off at its place.
+check-frontmatter = true
+code-blocks = true
 
 [MD093]
 # A literal in a heading goes into a code span, as each literal does.
 code = false
 
 [per-file-ignores]
-# An agent, a command and a pull request template are prompts,
+# An agent, a command, an output style and a pull request template are prompts,
 # not documents, so none of them starts with a title.
+# Claude Code puts its own heading, "# Output Style: NAME", above an output style.
 "**/.claude/agents/*.md" = ["MD041"]
 "**/.claude/commands/*.md" = ["MD041"]
+"**/.claude/output-styles/*.md" = ["MD041"]
 # The sections of the template hold only comments for the author of a pull request,
 # so each heading has no content of its own (MD082).
 "**/.github/pull_request_template.md" = ["MD041", "MD082"]
+# A memory of Claude and the index of the memories are notes, not documents.
+"**/.claude/projects/*/memory/*.md" = ["MD041"]
 # Keep a Changelog keeps an empty ## [Unreleased] after each release.
 # allow-parent-headings does not pass it, since the next heading is a ## too,
 # and level = 3 of MD082 would pass an empty ## section in every file.
