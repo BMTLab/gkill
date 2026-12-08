@@ -150,7 +150,8 @@ A shell that sources gkill gets the same codes from the function.
 
 ## Development
 
-The checks need bats, ShellCheck, shfmt and rumdl;
+The checks need bats, ShellCheck, shfmt, rumdl and [yq](https://github.com/mikefarah/yq),
+which reads `.pre-commit-config.yaml` for the test of the order of its hooks;
 `make hooks` needs pre-commit, and GNU parallel, where it is installed, runs the tests at once.
 
 ```bash

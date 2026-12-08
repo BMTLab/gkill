@@ -13,6 +13,9 @@ and the notes of one clone go into `CLAUDE.local.md`, which git ignores.
 - `gkill.sh`: the program; its regions read top to bottom:
   Constants, Usage, Error model, Output, Processes, Signals, Main and Execution guard.
 - `tests/gkill.bats`: the tests, which start processes of their own and end only those.
+- `tests/pre-commit-config.bats`: the order of the hooks of the message
+  in `.pre-commit-config.yaml`, where wrap-message of commit-checks runs first,
+  since it rewrites the message.
 - `tests/support/test-helper.bash`: the sandbox, the processes and the assertions of the tests.
 - `tests/support/bin/`: the stand-ins: a process that writes down the signals it ignores,
   a shell of an agent that runs gkill, three more that read gkill through functions,
