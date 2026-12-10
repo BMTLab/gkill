@@ -5,12 +5,13 @@
 # in the commit-msg hook of .pre-commit-config.yaml.
 # Every rule that matters here is spelled out, even where it is the default of committed.
 
-# A subject of at most 72 columns (committed says 50),
-# and a body wrapped at 72, like the subject.
-# committed lets the last word of a line run over;
-# the hook line-length of commit-checks holds every line to 72.
+# A subject of at most 72 columns (committed says 50).
 subject_length = 72
-line_length = 72
+# 0 turns off the check of committed for the other lines:
+# the hook line-length of commit-checks holds each line to 72,
+# apart from a line that holds a URL, which cannot break,
+# while committed would count that line too, and lets the last word of a line run over.
+line_length = 0
 
 # The subject reads as an order, the way git writes its own:
 # "Fix the width of CJK names", not "fixed", "Fixes" or "Fixing ...".
