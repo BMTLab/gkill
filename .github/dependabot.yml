@@ -3,8 +3,10 @@
 # Keeps the hook repositories of .pre-commit-config.yaml up to date.
 # They are pinned to a SHA with the version in a comment, as its header says,
 # and Dependabot moves both together, in one weekly pull request.
-# A new release comes in at once: since July 2026 Dependabot waits 3 days
-# when a block names no cooldown, so the block sets default-days to 0.
+# A release comes in once it is 3 days old,
+# since the pins of this public repository reach everyone who clones it.
+# Dependabot has waited 3 days by default since July 2026,
+# and the block still sets default-days to 3, so the wait stands in the file.
 # The block names no labels: Dependabot then makes and adds its own,
 # while a label named here must exist on GitHub, or Dependabot drops it.
 # The commit messages keep the default "Bump ..." subject,
@@ -18,7 +20,7 @@ updates:
     schedule:
       interval: weekly
     cooldown:
-      default-days: 0
+      default-days: 3
     groups:
       pre-commit:
         patterns:
