@@ -1,0 +1,25 @@
+# .github/dependabot.yml
+#
+# Keeps the hook repositories of .pre-commit-config.yaml up to date.
+# They are pinned to commits with the version in a comment,
+# and Dependabot moves both together, in one weekly pull request.
+# A new release comes in at once: since July 2026 Dependabot waits 3 days
+# when a block names no cooldown, so the block sets default-days to 0.
+# The block names no labels: Dependabot then makes and adds its own,
+# while a label named here must exist on GitHub, or Dependabot drops it.
+# The commit messages keep the default "Bump ..." subject,
+# which meets the rules of committed.toml; a "ci:" prefix would not.
+
+version: 2
+
+updates:
+  - package-ecosystem: pre-commit
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 0
+    groups:
+      pre-commit:
+        patterns:
+          - '*'

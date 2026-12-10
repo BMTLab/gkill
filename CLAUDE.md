@@ -30,6 +30,8 @@ and the notes of one clone go into `CLAUDE.local.md`, which git ignores.
   the rules of ShellCheck, shfmt and rumdl.
 - `.pre-commit-config.yaml`, `committed.toml`: the git hooks of `make hooks`,
   which check only what a commit adds and its message.
+- `.github/dependabot.yml`: Dependabot, which moves the pins of the hooks
+  in a weekly pull request, with no cooldown.
 
 ## Commands
 

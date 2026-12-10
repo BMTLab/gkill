@@ -15,7 +15,8 @@
 # that committed lacks, and committed checks the rules of committed.toml.
 #
 # A repository is pinned to a commit, with its version in a comment:
-# `pre-commit autoupdate --freeze` writes both and moves them together.
+# `pre-commit autoupdate --freeze` writes both and moves them together,
+# and so does Dependabot each week, as .github/dependabot.yml says.
 
 default_install_hook_types: [pre-commit, commit-msg]
 default_stages: [pre-commit]
