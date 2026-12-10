@@ -1,7 +1,7 @@
 # .github/dependabot.yml
 #
 # Keeps the hook repositories of .pre-commit-config.yaml up to date.
-# They are pinned to commits with the version in a comment,
+# They are pinned to a SHA with the version in a comment, as its header says,
 # and Dependabot moves both together, in one weekly pull request.
 # A new release comes in at once: since July 2026 Dependabot waits 3 days
 # when a block names no cooldown, so the block sets default-days to 0.
