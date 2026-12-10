@@ -14,9 +14,11 @@
 # The other hooks of commit-checks then check the rules of the message
 # that committed lacks, and committed checks the rules of committed.toml.
 #
-# A repository is pinned to a commit, with its version in a comment:
-# `pre-commit autoupdate --freeze` writes both and moves them together,
-# and so does Dependabot each week, as .github/dependabot.yml says.
+# A repository is pinned to the SHA that `pre-commit autoupdate --freeze` writes,
+# with its version in a comment, and the command moves both together:
+# the SHA of the tag object where the tag is annotated, else that of the commit.
+# Dependabot moves both together too, each week, as .github/dependabot.yml says,
+# but writes the SHA of the commit.
 
 default_install_hook_types: [pre-commit, commit-msg]
 default_stages: [pre-commit]
