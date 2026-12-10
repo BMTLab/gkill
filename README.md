@@ -159,8 +159,8 @@ make check    # bash -n, ShellCheck, shfmt, rumdl and the tests
 make hooks    # install the git hooks of .pre-commit-config.yaml, once per clone
 ```
 
-The tests in `tests/gkill.bats` start processes of their own,
-from the stand-ins in `tests/support/bin`, and end only those:
+The tests in `tests/integration/gkill.bats` start processes of their own,
+from the stand-ins in `tests/helpers/fakes`, and end only those:
 each one holds a marker of its test, which no other process holds.
 
 ## License

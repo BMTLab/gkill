@@ -21,7 +21,7 @@ switch_case_indent = true
 
 # The stand-ins of the tests are shell programs without an extension.
 # A pattern with a slash anchors at this folder, so the folder has a section of its own.
-[tests/support/bin/*]
+[tests/helpers/fakes/*]
 shell_variant      = bash
 binary_next_line   = true
 switch_case_indent = true

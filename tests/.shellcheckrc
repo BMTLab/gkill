@@ -7,11 +7,13 @@
 shell=bash
 external-sources=true
 source-path=SCRIPTDIR
-# A test sources support/test-helper.bash, which sources gkill.sh as ../../gkill.sh.
+# A test sources helpers/test-helper.bash, which sources gkill.sh as ../../gkill.sh.
 # Inside the module, SCRIPTDIR stays the folder of the test file,
-# so ShellCheck finds gkill.sh only through support/;
-# without this line, it skips gkill.sh and says nothing.
-source-path=SCRIPTDIR/support
+# so ShellCheck finds gkill.sh only through helpers/;
+# without these lines, it skips gkill.sh and says nothing.
+# helpers/ lies as many folders up as the test lies below tests/:
+# a line comes for each depth at which a test file lies.
+source-path=SCRIPTDIR/../helpers
 # Every optional check, so that a new version of ShellCheck brings its new ones in.
 enable=all
 # check-set-e-suppressed (SC2310) flags each function in an if or before ||,

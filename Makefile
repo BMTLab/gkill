@@ -27,8 +27,13 @@ RUMDL ?= rumdl
 PRE_COMMIT ?= pre-commit
 
 # bats cannot parse the @test lines of its own files, so bash -n reads only SHELL_FILES.
-SHELL_FILES := $(SCRIPT) tests/support/test-helper.bash $(wildcard tests/support/bin/*)
-BATS_FILES := $(wildcard tests/*.bats)
+SHELL_FILES := $(SCRIPT) tests/helpers/test-helper.bash $(wildcard tests/helpers/fakes/*)
+# The tests at any depth below tests/: they lie in a folder for each kind,
+# then at the path of the file that each one tests, and bats reads no subfolder of a folder.
+# git lists the files that it tracks or would add, and the * of its pathspec matches a / too;
+# make cannot hold a NUL, so the list keeps to names that git prints as they are.
+# The recursive = runs git only for a target that reads the list, so make install needs no git.
+BATS_FILES = $(sort $(shell git ls-files --cached --others --exclude-standard -- 'tests/*.bats'))
 # bats runs the tests at the same time where GNU parallel is,
 # since each test keeps its files in BATS_TEST_TMPDIR and its processes to itself;
 # BATS_JOBS='--jobs 1' on the command line runs them one by one.

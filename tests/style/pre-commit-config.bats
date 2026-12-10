@@ -8,8 +8,8 @@
 
 bats_require_minimum_version 1.11.0
 
-# shellcheck source=support/test-helper.bash
-source "${BATS_TEST_DIRNAME}/support/test-helper.bash"
+# shellcheck source=../helpers/test-helper.bash
+source "${BATS_TEST_DIRNAME}/../helpers/test-helper.bash"
 
 # region Setup
 

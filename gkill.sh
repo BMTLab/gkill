@@ -20,7 +20,7 @@
 #   5 GK_ERR_MISSING_DEPENDENCY,
 #   6 GK_ERR_FORCE_REQUIRED,
 #   70 GK_ERR_INTERNAL.
-# See: gkill --help, README.md, tests/gkill.bats, skills/ending-processes/SKILL.md.
+# See: gkill --help, README.md, tests/integration/gkill.bats, skills/ending-processes/SKILL.md.
 #
 # How it works:
 #   A number names a PID alone, which must run; one of more than 7 digits names none.

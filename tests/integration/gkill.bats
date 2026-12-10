@@ -11,8 +11,8 @@
 
 bats_require_minimum_version 1.11.0
 
-# shellcheck source=support/test-helper.bash
-source "${BATS_TEST_DIRNAME}/support/test-helper.bash"
+# shellcheck source=../helpers/test-helper.bash
+source "${BATS_TEST_DIRNAME}/../helpers/test-helper.bash"
 
 # region Setup
 
@@ -263,7 +263,7 @@ bats_test_function --description '-n with -f lists the targets, ends none and su
   # Arrange: asking-shell runs five levels, and the command line of each holds the marker.
 
   # Act
-  run "${SUPPORT_DIRECTORY}/bin/asking-shell" 4 "${PROGRAM}" "${TEST_MARKER}"
+  run "${FAKES_DIRECTORY}/asking-shell" 4 "${PROGRAM}" "${TEST_MARKER}"
 
   # Assert
   assert_failure "${GK_ERR_NO_PROCESS}"
@@ -276,7 +276,7 @@ bats_test_function --description '-n with -f lists the targets, ends none and su
   # two levels of a pipe, and process substitutions whose parents are gkill and tee.
 
   # Act
-  run "${SUPPORT_DIRECTORY}/bin/asking-pipe" "${PROGRAM}" "${TEST_MARKER}"
+  run "${FAKES_DIRECTORY}/asking-pipe" "${PROGRAM}" "${TEST_MARKER}"
 
   # Assert
   assert_failure "${GK_ERR_NO_PROCESS}"
@@ -294,7 +294,7 @@ bats_test_function --description '-n with -f lists the targets, ends none and su
   local inner_pid=''
 
   # Act
-  run "${SUPPORT_DIRECTORY}/bin/asking-exec" "${PROGRAM}" "${TEST_MARKER}" "${pid_file}"
+  run "${FAKES_DIRECTORY}/asking-exec" "${PROGRAM}" "${TEST_MARKER}" "${pid_file}"
 
   # Assert: the PIDs come first, so that teardown ends the subshells where a check fails.
   read_pid_file outer_pid "${pid_file}.outer"
@@ -312,7 +312,7 @@ bats_test_function --description '-n with -f lists the targets, ends none and su
   local subshell_pid=''
 
   # Act
-  run "${SUPPORT_DIRECTORY}/bin/asking-twin" "${PROGRAM}" "${TEST_MARKER}" "${pid_file}"
+  run "${FAKES_DIRECTORY}/asking-twin" "${PROGRAM}" "${TEST_MARKER}" "${pid_file}"
 
   # Assert: the PIDs come first, so that teardown ends both where a check fails.
   read_pid_file twin_pid "${pid_file}"
@@ -371,7 +371,7 @@ bats_test_function --description '-n with -f lists the targets, ends none and su
     printf "%s\n" "$!" >"$3.script"
     while [[ ! -s "$3" ]]; do sleep 0.05; done
     gkill -f "$4"' \
-    bash "${PROGRAM}" "${SUPPORT_DIRECTORY}/bin/subshell-parent" "${pid_file}" "${TEST_MARKER}"
+    bash "${PROGRAM}" "${FAKES_DIRECTORY}/subshell-parent" "${pid_file}" "${TEST_MARKER}"
 
   # Assert: the PIDs come first, so that teardown ends each process where a check fails.
   # The table has its header and the three rows.
@@ -702,7 +702,7 @@ bats_test_function --description 'the value of -t at the end of a bundle leaves 
   # Arrange: the name alone makes the command line longer than the table.
   local pid=''
   local -r name='long-name-of-a-process-that-makes-its-command-line-long'
-  local -r whole_line="bash ${SUPPORT_DIRECTORY}/bin/target-process ${BATS_TEST_TMPDIR}/${TEST_MARKER}-${name}.log"
+  local -r whole_line="bash ${FAKES_DIRECTORY}/target-process ${BATS_TEST_TMPDIR}/${TEST_MARKER}-${name}.log"
   start_target pid "${name}"
 
   # Act
@@ -718,7 +718,7 @@ bats_test_function --description 'the value of -t at the end of a bundle leaves 
   # Arrange: the name alone makes the command line longer than the table.
   local pid=''
   local -r name='long-name-of-a-process-that-makes-its-command-line-long'
-  local -r whole_line="bash ${SUPPORT_DIRECTORY}/bin/target-process ${BATS_TEST_TMPDIR}/${TEST_MARKER}-${name}.log"
+  local -r whole_line="bash ${FAKES_DIRECTORY}/target-process ${BATS_TEST_TMPDIR}/${TEST_MARKER}-${name}.log"
   start_target pid "${name}"
 
   # Act

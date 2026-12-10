@@ -13,7 +13,7 @@
 
 REPOSITORY_ROOT="$(readlink -f -- "${BASH_SOURCE[0]%/*}/../..")"
 readonly REPOSITORY_ROOT
-readonly SUPPORT_DIRECTORY="${REPOSITORY_ROOT}/tests/support"
+readonly FAKES_DIRECTORY="${REPOSITORY_ROOT}/tests/helpers/fakes"
 readonly PROGRAM="${REPOSITORY_ROOT}/gkill.sh"
 # How long a helper waits for a stand-in to get ready, in steps of 50 ms: 5 s.
 readonly READY_ATTEMPTS=100
@@ -108,7 +108,7 @@ function stop_jobs() {
 }
 
 #######################################
-# Put a stand-in of support/bin at a path, under the name of the program it stands in for.
+# Put a stand-in of helpers/fakes at a path, under the name of the program it stands in for.
 #
 # Arguments:
 #   1: The stand-in, such as exit-status.
@@ -128,7 +128,7 @@ function put_fake() {
   local -r path="$2"
 
   mkdir -p -- "${path%/*}"
-  cp -- "${SUPPORT_DIRECTORY}/bin/${fake}" "${path}"
+  cp -- "${FAKES_DIRECTORY}/${fake}" "${path}"
 }
 
 # endregion Sandbox
@@ -184,7 +184,7 @@ function start_target() {
   # A job of a shell without job control starts with INT ignored, which bash cannot trap,
   # so env gives INT its default back. The process closes the descriptors of bats,
   # which would wait for it otherwise.
-  env --default-signal=INT "${SUPPORT_DIRECTORY}/bin/target-process" "${log}" "$@" \
+  env --default-signal=INT "${FAKES_DIRECTORY}/target-process" "${log}" "$@" \
     </dev/null >/dev/null 2>&1 3>&- &
   _target_pid_ref="$!"
   TARGET_PIDS+=("${_target_pid_ref}")
@@ -230,7 +230,7 @@ function start_zombie() {
   local state=''
   local -i attempt=0
 
-  "${SUPPORT_DIRECTORY}/bin/zombie-parent" "${pid_file}" </dev/null >/dev/null 2>&1 3>&- &
+  "${FAKES_DIRECTORY}/zombie-parent" "${pid_file}" </dev/null >/dev/null 2>&1 3>&- &
   TARGET_PIDS+=("$!")
 
   while true; do
@@ -325,7 +325,7 @@ function start_orphan_subshells() {
   local -r pid_file="${BATS_TEST_TMPDIR}/${TEST_MARKER}-orphan.pid"
 
   # The script ends at once, so its subshells are orphans as soon as the call returns.
-  "${SUPPORT_DIRECTORY}/bin/subshell-parent" "${pid_file}" leave </dev/null >/dev/null 2>&1 3>&-
+  "${FAKES_DIRECTORY}/subshell-parent" "${pid_file}" leave </dev/null >/dev/null 2>&1 3>&-
   read_pid_file "$1" "${pid_file}.outer"
   read_pid_file "$2" "${pid_file}"
 }
@@ -359,7 +359,7 @@ function start_subshell_parent() {
   local -n _script_pid_ref=$1
   local -r pid_file="${BATS_TEST_TMPDIR}/${TEST_MARKER}-kept.pid"
 
-  "${SUPPORT_DIRECTORY}/bin/subshell-parent" "${pid_file}" keep </dev/null >/dev/null 2>&1 3>&- &
+  "${FAKES_DIRECTORY}/subshell-parent" "${pid_file}" keep </dev/null >/dev/null 2>&1 3>&- &
   _script_pid_ref="$!"
   TARGET_PIDS+=("${_script_pid_ref}")
   read_pid_file "$2" "${pid_file}.outer"

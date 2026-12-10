@@ -12,12 +12,13 @@ and the notes of one clone go into `CLAUDE.local.md`, which git ignores.
 
 - `gkill.sh`: the program; its regions read top to bottom:
   Constants, Usage, Error model, Output, Processes, Signals, Main and Execution guard.
-- `tests/gkill.bats`: the tests, which start processes of their own and end only those.
-- `tests/pre-commit-config.bats`: the order of the hooks of the message
+- `tests/integration/gkill.bats`: the tests, which start processes of their own
+  and end only those.
+- `tests/style/pre-commit-config.bats`: the order of the hooks of the message
   in `.pre-commit-config.yaml`, where wrap-message of commit-checks runs first,
   since it rewrites the message.
-- `tests/support/test-helper.bash`: the sandbox, the processes and the assertions of the tests.
-- `tests/support/bin/`: the stand-ins: a process that writes down the signals it ignores,
+- `tests/helpers/test-helper.bash`: the sandbox, the processes and the assertions of the tests.
+- `tests/helpers/fakes/`: the stand-ins: a process that writes down the signals it ignores,
   a shell of an agent that runs gkill, three more that read gkill through functions,
   run it through `exec`, or start a twin of themselves, a script with a subshell,
   a `ps` and a `pgrep` with rows that a test sets, a parent that never reaps its child,
@@ -111,4 +112,4 @@ make hooks    # install the git hooks, once per clone
 | -------------------------------------- | ------------------------------------------------------------------------- |
 | change an option, the output or a code | `skills/ending-processes/SKILL.md`, which agents learn it from            |
 | change what a user of gkill can notice | `README.md` and `CHANGELOG.md`                                            |
-| add a test                             | `tests/support/test-helper.bash` for its helpers                          |
+| add a test                             | `tests/helpers/test-helper.bash` for its helpers                          |
