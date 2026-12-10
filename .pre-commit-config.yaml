@@ -9,6 +9,8 @@
 # on the whole working tree, so a commit stays fast.
 # On the message, the hook wrap-message of commit-checks runs first:
 # it breaks the lines of each trailer again at pauses.
+# add-session-trailer then adds Session: and the UUID of the session of Claude Code
+# that makes the commit, before the attribution.
 # The other hooks of commit-checks then check the rules of the message
 # that committed lacks, and committed checks the rules of committed.toml.
 #
@@ -41,11 +43,12 @@ repos:
   # a reference left to a path that the commit renames or deletes,
   # and the files that it adds or leaves out.
   - repo: https://github.com/BMTLab/commit-checks
-    rev: 119c199a8db84acb17db3aad3be6d61020473628  # frozen: v1.4.0
+    rev: 89dfd151064357f2e6decab577f5b0c12cdf7f8a  # frozen: v1.5.0
     hooks:
-      # wrap-message comes first among the hooks of the message, above committed too,
-      # since it rewrites the message that they read.
+      # wrap-message and add-session-trailer come first among the hooks of the message,
+      # above committed too, since they rewrite the message that the others read.
       - id: wrap-message
+      - id: add-session-trailer
       - id: trailers
       - id: line-length
       - id: subject-in-imperative-mood

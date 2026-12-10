@@ -15,9 +15,10 @@ source "${BATS_TEST_DIRNAME}/support/test-helper.bash"
 
 # The repository of wrap-message, which rewrites a message, and of the hooks that check it.
 readonly COMMIT_CHECKS_REPOSITORY='https://github.com/BMTLab/commit-checks'
-# The hooks that read the message, each of which must run after wrap-message.
+# The hooks that read the message, each of which must run after wrap-message,
+# add-session-trailer among them, which adds a trailer to it.
 readonly -a MESSAGE_HOOKS=(
-  trailers line-length subject-in-imperative-mood blank-line-after-subject
+  add-session-trailer trailers line-length subject-in-imperative-mood blank-line-after-subject
   message-without-dashes-or-curly-quotes line-ends-without-articles-or-possessives committed
 )
 
