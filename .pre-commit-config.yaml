@@ -46,7 +46,7 @@ repos:
   # a reference left to a path that the commit renames or deletes,
   # and the files that it adds or leaves out.
   - repo: https://github.com/BMTLab/commit-checks
-    rev: 4d059078f51e842e2965ff187b5b754376887e81  # frozen: v1.6.0
+    rev: ec2230f164ebb7c8569836d98362fd470003fa7f  # frozen: v1.7.0
     hooks:
       # wrap-message and add-session-trailer come first among the hooks of the message,
       # above committed too, since they rewrite the message that the others read.
