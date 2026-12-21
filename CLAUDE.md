@@ -1,17 +1,17 @@
-# Working in this repository
+# gkill
 
 gkill ends processes by PID or by a pattern of their command line, with TERM, then INT, then KILL,
 and never ends itself, the shell that runs it, or the parents of that shell.
 It is one bash file, `gkill.sh`, which runs as a program,
 and which a shell may also source for the function `gkill`.
-The repository is public, on `github.com/BMTLab/gkill`:
-its tracked files hold no path, host or user name of a machine,
-and the notes of one clone go into `CLAUDE.local.md`, which git ignores.
+
+Published: yes, on `github.com/BMTLab/gkill`.
+No tracked file names a private repository, a path, a host or a program
+that only the machine of the maintainer has.
 
 ## Map
 
-- `gkill.sh`: the program; its regions read top to bottom:
-  Constants, Usage, Error model, Output, Processes, Signals, Main and Execution guard.
+- `gkill.sh`: the program.
 - `tests/integration/gkill.bats`: the tests, which start processes of their own
   and end only those.
 - `tests/style/pre-commit-config.bats`: the order of the hooks of the message
@@ -24,13 +24,12 @@ and the notes of one clone go into `CLAUDE.local.md`, which git ignores.
   a `ps` and a `pgrep` with rows that a test sets, a parent that never reaps its child,
   and a program that exits with the status that a test sets.
 - `skills/ending-processes/`: the skill that teaches Claude Code to end processes with gkill,
-  with its evals; `make install` links it into `~/.claude/skills`.
+  with its evals; `make install` links it into `~/.claude/skills`,
+  and `gkill.sh` into `~/.local/bin`, so a change here is live at once for each session.
 - `Makefile`: every task; `make help` lists them.
   A recipe that fails on purpose exits with a code of the block 80 to 89, as 80 for the skill.
 - `.shellcheckrc`, `tests/.shellcheckrc`, `.editorconfig` and `.rumdl.toml`:
   the rules of ShellCheck, shfmt and rumdl.
-- `.pre-commit-config.yaml`, `committed.toml`: the git hooks of `make hooks`,
-  which check only what a commit adds and its message.
 - `.github/dependabot.yml`: Dependabot, which moves the pins of the hooks
   in a weekly pull request, once a release is 3 days old.
 
@@ -97,14 +96,6 @@ make hooks    # install the git hooks, once per clone
 - The ERR trap of the guard keeps the subshell of each `$(...)` beside its program,
   where bash would replace the subshell without the trap.
   A subshell that runs a search of processes names itself, as the one of `pgrep` does.
-
-## Commits
-
-- One branch, `main`, and every commit is signed; nothing is pushed without the word
-  of the maintainer.
-- A message has a subject in the imperative mood, of 72 characters at most,
-  and a body of git trailers, such as `Why:`, `Rejected:` and `Verified:`.
-  The hooks of `make hooks` check the subject, the trailers and the length of each line.
 
 ## When you
 
