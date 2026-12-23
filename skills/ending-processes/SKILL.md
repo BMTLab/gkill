@@ -15,7 +15,10 @@ description: >-
 
 Never `pkill -f`, `killall` or `kill $(pgrep -f ...)`.
 The shell of an agent runs each command as `bash -c '...'`,
-so its own command line holds the pattern, and `pkill -f` ends that shell too.
+so its own command line holds the pattern.
+From 2.1.348 on, Claude Code leaves that shell out where the command itself calls `pkill -f`,
+but in a script or a `bash -c` that the command starts, `pkill -f` still ends the shell around it,
+and everywhere it ends each match at once, with no list to read first.
 gkill leaves out itself, the shell that runs it, and the parents of that shell,
 and a PID of one of them ends with 2.
 A pattern also leaves out a copy of one of them, which holds the command line of its shell:
