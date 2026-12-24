@@ -1,11 +1,12 @@
-#!/usr/bin/env bash
+#!/bin/sh
+# shellcheck shell=sh
 
 # Stand in for a pgrep that finds the PIDs that a test sets, whatever the pattern.
 #
 # A test puts it first on PATH to give gkill a match that the real pgrep never keeps,
 # such as a PID whose process ended right after pgrep found it.
 
-set -o errexit -o nounset -o pipefail
+set -o errexit -o nounset
 
 #######################################
 # Print the PIDs of FAKE_PGREP_PIDS, one a line.
@@ -19,11 +20,11 @@ set -o errexit -o nounset -o pipefail
 # Outputs:
 #   The PIDs, to stdout.
 #######################################
-function main() {
-  local -a pids=()
-
-  read -r -a pids <<<"${FAKE_PGREP_PIDS}"
-  printf '%s\n' "${pids[@]}"
+main() {
+  # The list stands without quotes, so that sh splits it at its spaces.
+  for pid in ${FAKE_PGREP_PIDS}; do
+    printf '%s\n' "${pid}"
+  done
 }
 
 main "$@"

@@ -1,4 +1,5 @@
-#!/usr/bin/env bash
+#!/bin/sh
+# shellcheck shell=sh
 
 # Stand in for a ps that lists every process with rows that a test sets,
 # and runs the real ps for every other question.
@@ -6,7 +7,7 @@
 # A test puts it first on PATH to give gkill a table of processes that the real ps never prints,
 # such as two rows that name each other as their parents.
 
-set -o errexit -o nounset -o pipefail
+set -o errexit -o nounset
 
 #######################################
 # Print the rows of FAKE_PS_ROWS where -e asks for every process, else become the real ps.
@@ -22,11 +23,9 @@ set -o errexit -o nounset -o pipefail
 # Outputs:
 #   The rows, or what the real ps prints, to stdout.
 #######################################
-function main() {
-  local argument=''
-
+main() {
   for argument in "$@"; do
-    if [[ "${argument}" == '-e' ]]; then
+    if [ "${argument}" = '-e' ]; then
       printf '%s\n' "${FAKE_PS_ROWS}"
 
       return 0
