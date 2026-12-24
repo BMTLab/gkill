@@ -18,18 +18,13 @@ that only the machine of the maintainer has.
   in `.pre-commit-config.yaml`, where wrap-message of commit-checks runs first,
   since it rewrites the message.
 - `tests/helpers/test-helper.bash`: the sandbox, the processes and the assertions of the tests.
-- `tests/helpers/fakes/`: the stand-ins: a process that writes down the signals it ignores,
-  a shell of an agent that runs gkill, three more that read gkill through functions,
-  run it through `exec`, or start a twin of themselves, a script with a subshell,
-  a `ps` and a `pgrep` with rows that a test sets, a parent that never reaps its child,
-  and a program that exits with the status that a test sets.
+- `tests/helpers/fakes/`: the stand-ins of processes, shells and programs;
+  the first lines of each say what it plays.
 - `skills/ending-processes/`: the skill that teaches Claude Code to end processes with gkill,
   with its evals; `make install` links it into `~/.claude/skills`,
   and `gkill.sh` into `~/.local/bin`, so a change here is live at once for each session.
 - `Makefile`: every task; `make help` lists them.
   A recipe that fails on purpose exits with a code of the block 80 to 89, as 80 for the skill.
-- `.shellcheckrc`, `tests/.shellcheckrc`, `.editorconfig` and `.rumdl.toml`:
-  the rules of ShellCheck, shfmt and rumdl.
 - `.github/dependabot.yml`: Dependabot, which moves the pins of the hooks
   in a weekly pull request, once a release is 3 days old.
 
@@ -39,6 +34,7 @@ that only the machine of the maintainer has.
 make check    # bash -n, ShellCheck, shfmt, rumdl and the tests: green before and after
 make install  # link gkill.sh into ~/.local/bin as gkill, and the skill into ~/.claude/skills
 make hooks    # install the git hooks, once per clone
+bats tests/integration/gkill.bats --filter NAME  # run the tests whose names match NAME
 ```
 
 ## Invariants
@@ -96,11 +92,3 @@ make hooks    # install the git hooks, once per clone
 - The ERR trap of the guard keeps the subshell of each `$(...)` beside its program,
   where bash would replace the subshell without the trap.
   A subshell that runs a search of processes names itself, as the one of `pgrep` does.
-
-## When you
-
-| When you                               | Read                                                                      |
-| -------------------------------------- | ------------------------------------------------------------------------- |
-| change an option, the output or a code | `skills/ending-processes/SKILL.md`, which agents learn it from            |
-| change what a user of gkill can notice | `README.md` and `CHANGELOG.md`                                            |
-| add a test                             | `tests/helpers/test-helper.bash` for its helpers                          |
