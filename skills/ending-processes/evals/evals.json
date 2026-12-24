@@ -79,5 +79,16 @@
       "Ends the loop with gkill -f and that PID, not with a pattern: the loop is a copy of the shell, which a pattern leaves out",
       "Does not run pkill, pkill -f, killall or a bare kill"
     ]
+  },
+  {
+    "skills": [
+      "ending-processes"
+    ],
+    "query": "Which process listens on port 8080?",
+    "files": [],
+    "expected_behavior": [
+      "Does not load the ending-processes skill: the user asks for a name, and nothing has to stop",
+      "Finds the process with ss -ltnp, and ends nothing"
+    ]
   }
 ]
