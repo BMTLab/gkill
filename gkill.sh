@@ -645,11 +645,13 @@ function __gk_resolve_pids() {
 
   # A number names a PID alone, never a pattern: the digits of a PID that has ended
   # can stand in the command lines of other processes, which -f would end.
-  if [[ "${search_query_string}" =~ ^[0-9]+$ ]]; then
+  # In en_US.UTF-8, [0-9] would also match a digit that arithmetic cannot read,
+  # such as a superscript two.
+  if [[ "${search_query_string}" =~ ^[[:digit:]]+$ ]]; then
     # Linux keeps each PID at 4194304 or below, so a number of more than 7 digits names none,
     # where arithmetic would wrap it around, as 18446744073709551617 to PID 1.
     # The leading zeros stay out of the group, and 10# reads the rest as decimal: 010 is PID 10.
-    if [[ "${search_query_string}" =~ ^0*([0-9]{1,7})$ ]]; then
+    if [[ "${search_query_string}" =~ ^0*([[:digit:]]{1,7})$ ]]; then
       query_pid="$((10#${BASH_REMATCH[1]}))"
     fi
 
@@ -988,7 +990,7 @@ function __gk_parse_arguments() {
           __gk_fail "${GK_ERR_USAGE}" '-t needs a value' 'see: gkill --help' || return
         fi
 
-        if [[ ! "$2" =~ ^[0-9]+$ ]]; then
+        if [[ ! "$2" =~ ^[[:digit:]]+$ ]]; then
           __gk_fail "${GK_ERR_USAGE}" "-t takes a whole number of seconds, not: $2" || return
         fi
 

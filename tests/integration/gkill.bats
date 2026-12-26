@@ -152,6 +152,20 @@ function teardown() {
   assert_stderr_contains 'gkill: no process runs with PID 18446744073709551617'
 }
 
+# Regression: gkill took the sign for a digit, and the arithmetic of bash failed on it.
+@test "a superscript two is a pattern, not a number" {
+  # Arrange: a pgrep that finds nothing, and a locale in which [0-9] of a regular expression
+  # also matches that sign.
+  put_fake exit-status "${FAKE_BIN}/pgrep"
+
+  # Act
+  run --separate-stderr env LC_ALL=en_US.UTF-8 "${PROGRAM}" -n $'\xc2\xb2'
+
+  # Assert
+  assert_failure "${GK_ERR_NO_PROCESS}"
+  assert_stderr_contains $'gkill: no process matches: \xc2\xb2'
+}
+
 @test "-t with a leading zero takes its seconds as decimal" {
   # Arrange: 08 is no number in octal, which arithmetic reads after a leading zero.
   local pid=''
@@ -557,10 +571,11 @@ bats_test_function --description 'an unknown long option fails with GK_ERR_USAGE
 #   1: The value.
 #######################################
 function a_timeout_that_is_no_whole_number_fails() {
-  # Arrange: the value has no form of a whole number.
+  # Arrange: a locale in which [0-9] of a regular expression also matches a superscript two.
+  local -r locale='en_US.UTF-8'
 
   # Act
-  run --separate-stderr "${PROGRAM}" -t "$1" "${TEST_MARKER}"
+  run --separate-stderr env LC_ALL="${locale}" "${PROGRAM}" -t "$1" "${TEST_MARKER}"
 
   # Assert
   assert_failure "${GK_ERR_USAGE}"
@@ -570,6 +585,8 @@ bats_test_function --description '-t with a word fails with GK_ERR_USAGE' \
   -- a_timeout_that_is_no_whole_number_fails 'abc'
 bats_test_function --description '-t with a fraction fails with GK_ERR_USAGE' \
   -- a_timeout_that_is_no_whole_number_fails '1.5'
+bats_test_function --description '-t with a superscript two fails with GK_ERR_USAGE' \
+  -- a_timeout_that_is_no_whole_number_fails $'\xc2\xb2'
 bats_test_function --description '-t with an empty value fails with GK_ERR_USAGE' \
   -- a_timeout_that_is_no_whole_number_fails ''
 

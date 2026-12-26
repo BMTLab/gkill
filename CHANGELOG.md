@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning][semver].
   A PID still ends such a copy.
 - Ctrl+C also ends a loop of bash around gkill, which used to go on with its next pass.
   `$?` stays 130, and a parent that reads the status itself sees that SIGINT ended gkill.
+- In a locale such as en_US.UTF-8, a superscript two as the value of `-t`, or in place of a PID,
+  ended gkill with 1 and an error of bash.
+  Now such a value ends with `GK_ERR_USAGE` (2), and such a word is a pattern.
 
 ## [2.0.0] - 2026-11-08
 
