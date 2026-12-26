@@ -1,0 +1,13 @@
+#!/bin/sh
+# shellcheck shell=sh
+
+# Stand in for a program during which the user presses Ctrl+C:
+# send SIGINT to each process of its group, as a terminal does.
+#
+# A test gives the group a session of its own, or the signal would reach bats too.
+
+set -o errexit -o nounset
+
+kill -INT 0
+
+### End

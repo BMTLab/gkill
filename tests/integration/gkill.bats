@@ -832,6 +832,22 @@ bats_test_function --description 'the value of -t at the end of a bundle leaves 
   assert_stderr_contains "gkill: PID ${zombie_pid} is a zombie"
 }
 
+# Regression: gkill ended with an exit of 130, and the loop started its next pass.
+@test "Ctrl+C ends gkill and the loop of bash around it" {
+  # Arrange: a pgrep during which the user presses Ctrl+C.
+  put_fake interrupt-the-group "${FAKE_BIN}/pgrep"
+
+  # Act: setsid keeps the signal away from bats,
+  # which may run with INT ignored, where no bash that it starts could trap it.
+  run --separate-stderr setsid --wait env --default-signal=INT \
+    bash -c 'for pass in 1 2; do "$@"; printf "after pass %s\n" "${pass}"; done' _ \
+    "${PROGRAM}" -n "${TEST_MARKER}"
+
+  # Assert
+  assert_failure 130
+  assert_output_line_count 0
+}
+
 @test "a pgrep that fails itself ends the run with GK_ERR_INTERNAL" {
   # Arrange: a pgrep first on PATH that ends with 3, as pgrep does on a failure of its own.
   put_fake exit-status "${FAKE_BIN}/pgrep"

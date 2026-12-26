@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning][semver].
   Now a pattern leaves out each copy of gkill's chain: a process that forked without an exec,
   and so keeps the command line of the shell, or of the parent of that shell, that forked it.
   A PID still ends such a copy.
+- Ctrl+C also ends a loop of bash around gkill, which used to go on with its next pass.
+  `$?` stays 130, and a parent that reads the status itself sees that SIGINT ended gkill.
 
 ## [2.0.0] - 2026-11-08
 
