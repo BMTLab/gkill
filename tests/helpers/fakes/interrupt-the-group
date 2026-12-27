@@ -9,5 +9,3 @@
 set -o errexit -o nounset
 
 kill -INT 0
-
-### End

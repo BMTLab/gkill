@@ -169,5 +169,3 @@ bats_test_function --description 'the faults name a hook of the message that run
   -- a_planted_fault_is_named LINE_LENGTH_TWICE 'line-length runs twice'
 
 # endregion The faults that the helper names
-
-### End

@@ -954,5 +954,3 @@ bats_test_function --description 'GK_ERR_INTERNAL is 70' \
 }
 
 # endregion Error model
-
-### End

@@ -1148,5 +1148,3 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
 fi
 
 # endregion Execution guard
-
-### End
