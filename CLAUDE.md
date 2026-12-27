@@ -14,9 +14,6 @@ that only the machine of the maintainer has.
 - `gkill.sh`: the program.
 - `tests/integration/gkill.bats`: the tests, which start processes of their own
   and end only those.
-- `tests/style/pre-commit-config.bats`: the order of the hooks of the message
-  in `.pre-commit-config.yaml`, where wrap-message of commit-checks runs first,
-  since it rewrites the message.
 - `tests/helpers/test-helper.bash`: the sandbox, the processes and the assertions of the tests.
 - `tests/helpers/fakes/`: the stand-ins of processes, shells and programs;
   the first lines of each say what it plays.
@@ -25,15 +22,12 @@ that only the machine of the maintainer has.
   and `gkill.sh` into `~/.local/bin`, so a change here is live at once for each session.
 - `Makefile`: every task; `make help` lists them.
   A recipe that fails on purpose exits with a code of the block 80 to 89, as 80 for the skill.
-- `.github/dependabot.yml`: Dependabot, which moves the pins of the hooks
-  in a weekly pull request, once a release is 3 days old.
 
 ## Commands
 
 ```bash
 make check    # bash -n, ShellCheck, shfmt, rumdl and the tests: green before and after
 make install  # link gkill.sh into ~/.local/bin as gkill, and the skill into ~/.claude/skills
-make hooks    # install the git hooks, once per clone
 bats tests/integration/gkill.bats --filter NAME  # run the tests whose names match NAME
 ```
 

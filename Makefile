@@ -24,7 +24,6 @@ BATS ?= bats
 SHELLCHECK ?= shellcheck
 SHFMT ?= shfmt
 RUMDL ?= rumdl
-PRE_COMMIT ?= pre-commit
 
 # bats cannot parse the @test lines of its own files, so bash -n reads only SHELL_FILES.
 SHELL_FILES := $(SCRIPT) tests/helpers/test-helper.bash $(wildcard tests/helpers/fakes/*)
@@ -63,9 +62,6 @@ test: ## Run the tests, which start the processes that gkill ends
 
 check: lint test ## Run everything a change must pass
 
-hooks: ## Install the git hooks of .pre-commit-config.yaml, for commits and their messages
-	$(PRE_COMMIT) install --install-hooks
-
 # ln -sfn would put the link of the skill inside a directory of that name,
 # so a directory that is no link stops the install before it starts.
 install: ## Link the program into INSTALL_DIR as gkill, and the skill into SKILLS_DIR
@@ -90,4 +86,4 @@ uninstall: ## Remove the links that install made
 	    rm -- '$(SKILL_TARGET)'; \
 	  fi
 
-.PHONY: help lint lint-shell lint-md format format-check test check hooks install uninstall
+.PHONY: help lint lint-shell lint-md format format-check test check install uninstall
