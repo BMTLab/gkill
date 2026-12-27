@@ -14,6 +14,7 @@ that only the machine of the maintainer has.
 - `gkill.sh`: the program.
 - `tests/integration/gkill.bats`: the tests, which start processes of their own
   and end only those.
+- `tests/unit/helpers/test-helper.bats`: the test of the sandbox.
 - `tests/helpers/test-helper.bash`: the sandbox, the processes and the assertions of the tests.
 - `tests/helpers/fakes/`: the stand-ins of processes, shells and programs;
   the first lines of each say what it plays.

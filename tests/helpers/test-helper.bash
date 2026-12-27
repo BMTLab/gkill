@@ -34,6 +34,7 @@ readonly READY_ATTEMPTS=100
 #   TARGET_PIDS: Set to an empty list of the processes that teardown ends.
 #   HOME, XDG_CONFIG_HOME, XDG_CACHE_HOME, XDG_DATA_HOME, XDG_STATE_HOME,
 #   XDG_RUNTIME_DIR, TMPDIR, PATH: Exported for the scratch home.
+#   Every GIT_*: Unset, so that git finds the repository of a test from its folder.
 #   GIT_CONFIG_GLOBAL, GIT_CONFIG_NOSYSTEM: Exported, so that git reads no config.
 #   NO_COLOR, LC_*: Unset, so that a setting of the shell of the user changes no output.
 #   LANG, TZ: Exported as a UTF-8 locale and UTC.
@@ -54,6 +55,9 @@ function sandbox_setup() {
   export XDG_RUNTIME_DIR="${BATS_TEST_TMPDIR}/run"
   export TMPDIR="${BATS_TEST_TMPDIR}"
   export PATH="${FAKE_BIN}:${PATH}"
+  # git exports GIT_DIR to the commands of git rebase --exec and of its hooks,
+  # and the git of a test would then act on the repository that runs the tests.
+  unset "${!GIT_@}"
   # GIT_CONFIG_GLOBAL wins over HOME, where the environment of the user sets it.
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   # The shell of an agent exports NO_COLOR, and a desktop session sets LC_* apart from LANG.
