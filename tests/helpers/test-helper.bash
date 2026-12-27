@@ -543,7 +543,7 @@ function assert_output_line() {
 #   output: The output of the last run.
 #######################################
 function assert_output_line_count() {
-  if (($# != 1)) || [[ ! "$1" =~ ^[0-9]+$ ]]; then
+  if (($# != 1)) || [[ ! "$1" =~ ^[[:digit:]]+$ ]]; then
     printf 'assert_output_line_count: needs a number, not: %s\n' "$*" >&2
 
     return 1
@@ -573,7 +573,7 @@ function assert_output_line_count() {
 #   output: The output of the last run.
 #######################################
 function assert_lists_pid() {
-  if (($# != 1)) || [[ ! "$1" =~ ^[0-9]+$ ]]; then
+  if (($# != 1)) || [[ ! "$1" =~ ^[[:digit:]]+$ ]]; then
     printf 'assert_lists_pid: needs a PID, not: %s\n' "$*" >&2
 
     return 1
@@ -594,7 +594,7 @@ function assert_lists_pid() {
 #   1: The PID.
 #######################################
 function assert_process_running() {
-  if (($# != 1)) || [[ ! "$1" =~ ^[0-9]+$ ]]; then
+  if (($# != 1)) || [[ ! "$1" =~ ^[[:digit:]]+$ ]]; then
     printf 'assert_process_running: needs a PID, not: %s\n' "$*" >&2
 
     return 1
@@ -618,7 +618,7 @@ function assert_process_running() {
 #   1: The PID.
 #######################################
 function assert_process_ended() {
-  if (($# != 1)) || [[ ! "$1" =~ ^[0-9]+$ ]]; then
+  if (($# != 1)) || [[ ! "$1" =~ ^[[:digit:]]+$ ]]; then
     printf 'assert_process_ended: needs a PID, not: %s\n' "$*" >&2
 
     return 1
@@ -709,7 +709,7 @@ function target_signal_gap() {
     fi
   done <"${times}"
 
-  if [[ ! "${first_time}" =~ ^[0-9]+$ || ! "${second_time}" =~ ^[0-9]+$ ]]; then
+  if [[ ! "${first_time}" =~ ^[[:digit:]]+$ || ! "${second_time}" =~ ^[[:digit:]]+$ ]]; then
     printf 'target_signal_gap: %s wrote no time of %s and %s\n' "$2" "${first_signal}" "${second_signal}" >&2
 
     return 1
